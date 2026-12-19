@@ -139,11 +139,11 @@ const nomes=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Re
 // PDM de Pombal (ArcGIS Server do Município), pedido como imagens por mosaico
 const Esri=L.TileLayer.extend({getTileUrl(c){const s=this.getTileSize(),z=c.z,P=p=>L.CRS.EPSG3857.project(map.unproject(p,z)),
   a=P(L.point(c.x*s.x,(c.y+1)*s.y)),b=P(L.point((c.x+1)*s.x,c.y*s.y));
-  return `${this._url}/export?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${s.x},${s.y}&format=png32&transparent=true&dpi=96&f=image`}});
+  return `${this._url}/export?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${s.x},${s.y}&format=${this.options.fmt||'png32&transparent=true'}&dpi=96&f=image`}});
 const PDM='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/';
 // Ortofotomapa 2023 do Município de Pombal (fora do concelho vê-se a imagem Esri por baixo)
 const ORTO='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/Ortos2023/MapServer';
-const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}),o=new Esri(ORTO,{maxZoom:21,minZoom:12,attribution:'Ortofotomapa 2023 © Município de Pombal'});return {g:L.layerGroup([e,o]),e,o}};
+const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}),o=new Esri(ORTO,{maxZoom:21,minZoom:15,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:[[39.80,-8.88],[40.03,-8.46]],attribution:'Ortofotomapa 2023 © Município de Pombal'});return {g:L.layerGroup([e,o]),e,o}};
 const orto=ortoGrupo().g.addTo(map);
 const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
 L.control.layers({'Ortofoto 2023 (Pombal)':orto,'Satélite Esri':sat,'Mapa':ruas},{'Nomes de locais':nomes,
@@ -344,7 +344,7 @@ function relatorio(t,o){
   <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas do terreno calculadas a partir das coordenadas dos vértices. A área do artigo é a da caderneta e pode não coincidir com a do terreno: um artigo pode estar em compropriedade (ver quota) ou o terreno corresponder só a parte dele, e as áreas matriciais antigas são muitas vezes aproximadas. A classificação do PDM é aproximada (percentagens estimadas sobre o polígono). A tracejado amarelo no mapa: limite do artigo segundo o BUPi (Mapa Público, georreferenciação declarada pelos proprietários). Acessos, relevo e incêndio calculados a partir da cartografia e dos planos públicos do Município de Pombal (distâncias aproximadas). Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
 }
 let pMaps=[];
-const espera=l=>new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};l.once('load',f);setTimeout(f,5000)});
+const espera=l=>new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};l.once('load',f);setTimeout(f,12000)});
 function mapaFixo(id){return L.map(id,{zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,touchZoom:false,boxZoom:false,keyboard:false,fadeAnimation:false,zoomAnimation:false,attributionControl:true,zoomSnap:.25})}
 async function imprimir(o){
   const t=cur();if(!t)return;pr=o;
