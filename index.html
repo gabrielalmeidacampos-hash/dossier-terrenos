@@ -30,6 +30,8 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;padding:8px 10px;bor
 .item{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px}
 .item.sel{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
 .item small{color:var(--mute);display:block}
+.mleg{background:rgba(16,32,26,.82);color:#fff;font-size:12px;line-height:1.5;padding:5px 8px;border-radius:8px}.mleg svg{vertical-align:middle;margin-right:5px}
+body.imprimir .mleg{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{padding:6px 10px;border-radius:16px;font-size:14px;display:inline-flex;align-items:center;gap:6px}.chips button.on{border-color:var(--accent);background:var(--accent);color:#10201a}.chips i,.dot{display:inline-block;width:10px;height:10px;border-radius:50%}.dot{margin-right:7px}.chips .mapa{margin-left:auto}
 .badge{font-size:12px;font-weight:600;background:#ffd166;color:#222;border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:middle}
 @media(min-width:761px){.chips .mapa{display:none}}
@@ -165,7 +167,13 @@ function vizinhos(t){
   const o={};for(const[k]of DIRS)o[k]=[...new Set(t.artigos.map(a=>(a[k]||'').trim()).filter(Boolean))];return o;
 }
 
-function draw(fit){
+const legC=L.control({position:'bottomleft'});legC.onAdd=()=>{const d=L.DomUtil.create('div','mleg');L.DomEvent.disableClickPropagation(d);return d};legC.addTo(map);
+const SW=(c,dash,txt)=>`<div><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="${c}" stroke-width="3" ${dash?'stroke-dasharray="5 4"':''}/></svg>${txt}</div>`;
+function legenda(){const el=legC.getContainer();if(!el)return;const t=vista==='t'&&cur();let h='';
+  if(t){h+=SW('#ff6f59',0,'Terreno (levantamento)');if(t.artigos.some(a=>a.bupi))h+=SW('#ffd166',1,'Limite do artigo no BUPi');}
+  else h=Object.values(CATS).map(([n,c])=>SW(c,0,n)).join('');
+  el.innerHTML=h;el.style.display=h?'':'none'}
+function draw(fit){legenda();
   layer.clearLayers();const polyOf=[];
   for(const t of db.terrenos){
     if(vista==='l'&&fc&&(fc==='venda'?!(t.venda&&/venda/i.test(t.venda.estado||'')):cat(t)!==fc))continue;
@@ -328,7 +336,7 @@ function relatorio(t,o){
   const lados=t.polys.flatMap((p,ri)=>p.map((x,j)=>{const n=p[(j+1)%p.length],b=rumo(x,n);return `<tr><td>${pnome(t,ri,j)} → ${pnome(t,ri,(j+1)%p.length)}</td><td class="n">${fmtM(dist(x,n))}</td><td>${ROSA[Math.round(b/22.5)%16]} (${Math.round(b)}°)</td></tr>`})).join('');
   return `<h2>${esc(t.nome)}</h2>
   <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}${vendaTxt(t)?' · <b>'+esc(vendaTxt(t))+'</b>':''}</p>
-  ${all.length||t.ponto?`<div id="pm1" class="pm"></div>`:''}
+  ${all.length||t.ponto?`<div id="pm1" class="pm"></div><p class="leg"><span style="color:#ff6f59">━━</span> terreno (levantamento, com vértices e medidas dos lados)${t.artigos.some(a=>a.bupi)?' &nbsp; <span style="color:#e0a800">╍╍</span> limite do artigo registado no BUPi':''}</p>`:''}
   <div class="topo">${all.length||t.ponto?`<div><div id="pm2" class="pm"></div><p class="leg">Localização (o círculo vermelho marca o terreno)</p></div>`:''}<div>
   <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
   ${t.pdm?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div></div>
