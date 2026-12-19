@@ -50,14 +50,17 @@ body.imprimir{height:auto;overflow:visible;display:block;width:700px;max-width:n
 :root:has(body.imprimir){color-scheme:light}
 body.imprimir header,body.imprimir .lbl{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body.imprimir header button,body.imprimir header label,body.imprimir #bVolt,body.imprimir #selT{display:none!important}
-body.imprimir main{display:flex;flex-direction:column}
+body.imprimir main{display:none!important}
 body.imprimir #map{order:-1;height:400px;min-height:0;width:100%}
 body.imprimir aside{display:none!important}
 #rel{display:none}body.imprimir #rel{display:block;padding:0 14px 14px;font-size:13.5px;line-height:1.45}
 #rel h2{margin:14px 0 2px}#rel h3{margin:14px 0 4px;font-size:14px;color:#00463c}#rel .sub{margin:0;color:#5b6762}
 #rel table{width:100%;border-collapse:collapse;break-inside:avoid}#rel th,#rel td{border-bottom:1px solid #dfe3dc;padding:3px 6px;text-align:left;vertical-align:top}#rel th{font-weight:600;color:#5b6762}#rel .n{text-align:right;white-space:nowrap}
-#rel .kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0;border-top:2px solid #00463c;border-bottom:1px solid #dfe3dc;padding:8px 0}#rel .kp b{display:block;font:700 18px "Inter Tight",sans-serif;color:#00463c}#rel .kp span{font-size:12px;color:#5b6762}
-#rel .dois{break-inside:avoid;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}#rel .rod{margin-top:16px;font-size:11.5px;color:#5b6762}
+#rel .kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 6px;border-top:2px solid #00463c;border-bottom:1px solid #dfe3dc;padding:8px 0}#rel .kp b{display:block;font:700 18px "Inter Tight",sans-serif;color:#00463c}#rel .kp span{font-size:12px;color:#5b6762}
+#rel .pm{width:100%;height:430px;border:1px solid #dfe3dc;margin:8px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#rel #pm2{height:250px;margin:0}#rel .leg{font-size:11.5px;color:#5b6762;margin:3px 0 0}
+#rel .topo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;break-inside:avoid}
+#rel .blk{break-inside:avoid}#rel .dois{break-inside:avoid;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}#rel .rod{margin-top:16px;font-size:11.5px;color:#5b6762}
 .lbl.pt{background:#ff6f59;padding:1px 5px;font-size:11px;max-width:none;white-space:nowrap!important}.lbl.med{background:#ffffffee;color:#16201c;padding:1px 5px;font-size:11px;max-width:none;white-space:nowrap!important}
 body.imprimir .tot,body.imprimir #q,body.imprimir #lst,body.imprimir #det .row,body.imprimir #cShare,body.imprimir #cDel,body.imprimir #det p.hint,body.imprimir .leaflet-control-zoom,body.imprimir .leaflet-control-layers,body.imprimir #toast{display:none!important}
 .art{break-inside:avoid}#rodape{display:none}body.imprimir #rodape{display:block;padding:8px 14px;font-size:12px;color:#5b6762}
@@ -187,10 +190,6 @@ function draw(fit){
     L.polyline(pts,{color:'#ff6f59',weight:3,dashArray:'6 6'}).addTo(layer);
     pts.forEach((v,j)=>L.marker(v,{icon:L.divIcon({className:'vx'+(j?'':' first'),iconSize:[16,16]})}).addTo(layer).on('click',e=>{L.DomEvent.stop(e);if(!j)fecha()}));
   }
-  if(pr&&t0)t0.polys.forEach((p,ri)=>p.forEach((x,j)=>{const n=p[(j+1)%p.length];
-    L.circleMarker(x,{radius:4,color:'#fff',weight:2,fillColor:'#ff6f59',fillOpacity:1}).addTo(layer);
-    L.tooltip({permanent:true,direction:'top',offset:[0,-4],className:'lbl pt'}).setLatLng(x).setContent(pnome(t0,ri,j)).addTo(layer);
-    L.tooltip({permanent:true,direction:'center',className:'lbl med'}).setLatLng([(x[0]+n[0])/2,(x[1]+n[1])/2]).setContent(fmtM(dist(x,n)).replace(/,\d\d m/,m=>m.replace(/,(\d)\d/,',$1'))).addTo(layer)}));
   if(fit){const t=vista==='t'&&cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[pr?110:Math.min(150,map.getSize().x/3),pr?40:50],maxZoom:20});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
 }
 
@@ -303,26 +302,54 @@ function relatorio(t,o){
   const lados=t.polys.flatMap((p,ri)=>p.map((x,j)=>{const n=p[(j+1)%p.length],b=rumo(x,n);return `<tr><td>${pnome(t,ri,j)} → ${pnome(t,ri,(j+1)%p.length)}</td><td class="n">${fmtM(dist(x,n))}</td><td>${ROSA[Math.round(b/22.5)%16]} (${Math.round(b)}°)</td></tr>`})).join('');
   return `<h2>${esc(t.nome)}</h2>
   <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}</p>
+  ${all.length?`<div id="pm1" class="pm"></div>`:''}
+  <div class="topo">${all.length?`<div><div id="pm2" class="pm"></div><p class="leg">Localização (o círculo vermelho marca o terreno)</p></div>`:''}<div>
   <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área nas cadernetas</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
-  ${t.pdm?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}
-  <h3>Artigos matriciais</h3>
+  ${t.pdm?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div></div>
+  <div class="blk"><h3>Artigos matriciais</h3>
   <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th class="n">Área na caderneta</th><th class="n">VPT</th></tr>
-  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td><td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td></tr>`).join('')}</table>
-  ${viz?`<h3>Confrontações</h3><table>${DIRS.map(([k,n])=>`<tr><th style="width:9em">${n}</th><td>${v[k].map(esc).join(', ')||'—'}</td></tr>`).join('')}</table>`:''}
+  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td><td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td></tr>`).join('')}</table></div>
+  ${viz?`<div class="blk"><h3>Confrontações</h3><table>${DIRS.map(([k,n])=>`<tr><th style="width:9em">${n}</th><td>${v[k].map(esc).join(', ')||'—'}</td></tr>`).join('')}</table></div>`:''}
   ${all.length?`<div class="dois"><div><h3>Vértices (ETRS89)</h3><table><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th></tr>${vert}</table></div>
   <div><h3>Lados</h3><table><tr><th>Lado</th><th class="n">Comprimento</th><th>Orientação</th></tr>${lados}</table></div></div>
   <h3>Como chegar</h3><p>Centro do terreno: ${dms(c[0],'N','S')}, ${dms(c[1],'E','O')} (${c[0].toFixed(6)}, ${c[1].toFixed(6)}).<br>Google Maps: https://maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}</p>`:''}
   ${t.notas&&o.notas?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
   <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas calculadas a partir das coordenadas dos vértices; a classificação do PDM refere-se ao ponto central do terreno. Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
 }
+let pMaps=[];
+const espera=l=>new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};l.once('load',f);setTimeout(f,5000)});
+function mapaFixo(id){return L.map(id,{zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,touchZoom:false,boxZoom:false,keyboard:false,fadeAnimation:false,zoomAnimation:false,attributionControl:true,zoomSnap:.25})}
 async function imprimir(o){
   const t=cur();if(!t)return;pr=o;
   const h=document.querySelector('h1'),h0=h.textContent;h.textContent='Ficha de terreno';
   $('rel').innerHTML=relatorio(t,o);document.title='Ficha - '+t.nome;
-  document.body.classList.add('imprimir');render();map.invalidateSize();draw(true);
+  document.body.classList.add('imprimir');
   toast('A preparar a ficha…');
-  await new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};sat.once('load',f);setTimeout(f,3000)});
-  const fim=()=>{if(!pr)return;pr=null;document.body.classList.remove('imprimir');h.textContent=h0;document.title=ver?'Terreno '+ver.nome:'Dossier de Terrenos';render();map.invalidateSize();draw(true)};
+  pMaps.forEach(m=>m.remove());pMaps=[];
+  const espere=[];
+  if(t.polys.length){
+    const b=L.latLngBounds(t.polys.flat());
+    // mapa de pormenor: satélite + polígono + vértices + medidas
+    const m1=mapaFixo('pm1');pMaps.push(m1);
+    const s1=L.tileLayer(sat._url,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(m1);
+    t.polys.forEach((p,ri)=>{L.polygon(p,{color:'#ff6f59',weight:3,fillOpacity:.12}).addTo(m1);
+      p.forEach((x,j)=>{const n=p[(j+1)%p.length];
+        L.circleMarker(x,{radius:4,color:'#fff',weight:2,fillColor:'#ff6f59',fillOpacity:1}).addTo(m1);
+        L.tooltip({permanent:true,direction:'top',offset:[0,-4],className:'lbl pt'}).setLatLng(x).setContent(pnome(t,ri,j)).addTo(m1);
+        L.tooltip({permanent:true,direction:'center',className:'lbl med'}).setLatLng([(x[0]+n[0])/2,(x[1]+n[1])/2]).setContent(fmtM(dist(x,n)).replace(/,(\d)\d m/,',$1 m')).addTo(m1)})});
+    m1.fitBounds(b,{padding:[45,45],maxZoom:20});L.control.scale({imperial:false}).addTo(m1);
+    espere.push(espera(s1));
+    // mapa de localização: mapa com nomes de lugares
+    const m2=mapaFixo('pm2');pMaps.push(m2);
+    const s2=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m2);
+    m2.setView(b.getCenter(),14);
+    t.polys.forEach(p=>L.polygon(p,{color:'#d7263d',weight:3,fillColor:'#d7263d',fillOpacity:.35}).addTo(m2));
+    L.circleMarker(b.getCenter(),{radius:16,color:'#d7263d',weight:3,fill:false}).addTo(m2);
+    L.control.scale({imperial:false}).addTo(m2);
+    espere.push(espera(s2));
+  }
+  await Promise.all(espere);
+  const fim=()=>{if(!pr)return;pr=null;document.body.classList.remove('imprimir');pMaps.forEach(m=>m.remove());pMaps=[];h.textContent=h0;document.title=ver?'Terreno '+ver.nome:'Dossier de Terrenos';render();map.invalidateSize();draw(true)};
   addEventListener('afterprint',fim,{once:true});
   try{window.print()}catch(e){toast('Use o menu do navegador: Imprimir > Guardar como PDF.')}
   $('bVolta').onclick=fim;
