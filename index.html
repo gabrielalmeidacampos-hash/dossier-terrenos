@@ -207,7 +207,8 @@ function ficha(t){
    ${t.pdm?`<dt>PDM</dt><dd>${esc(t.pdm)}</dd>`:''}
   </dl>
   <h3>Artigos matriciais</h3>
-  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc(a.freguesia||'')}${a.area?' · '+fmtA(num(a.area)):''}</div>
+  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · '+fmtA(num(a.area))+' na caderneta':''}</div>
+   ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
    ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
   <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
