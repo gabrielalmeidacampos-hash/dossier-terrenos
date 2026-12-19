@@ -161,6 +161,7 @@ function draw(fit){
       pg.on('click',()=>abrir(t.id));
       pg.bindTooltip(esc(t.nome),{sticky:true});
     }
+    if(sel)for(const a of t.artigos)if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2,dashArray:'6 6',fill:false,interactive:false}).addTo(layer);
     if(sel&&t.polys.length){
       const b=L.latLngBounds(t.polys.flat());
       if(!pr)L.tooltip({permanent:true,direction:'center',className:'lbl nm'}).setLatLng(b.getCenter()).setContent(esc(t.nome)).addTo(layer);
@@ -228,6 +229,7 @@ function ficha(t){
   </dl>
   <h3>Artigos matriciais</h3>
   ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
+   ${a.bupi?`<div class="hint"><span style="color:#ffd166">┅</span> BUPi: processo n.º ${a.bupi.proc}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)</div>`:''}
    ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
    ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
@@ -309,13 +311,13 @@ function relatorio(t,o){
   ${t.pdm?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div></div>
   <div class="blk"><h3>Artigos matriciais</h3>
   <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th>Quota</th><th class="n">Área do artigo</th><th class="n">VPT</th></tr>
-  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td>${esc(a.parte||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td><td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td></tr>`).join('')}</table></div>
+  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}${a.bupi?'<br><small>BUPi n.º '+a.bupi.proc+' ('+fmtA(a.bupi.area)+')</small>':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td>${esc(a.parte||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td><td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td></tr>`).join('')}</table></div>
   ${viz?`<div class="blk"><h3>Confrontações</h3><table>${DIRS.map(([k,n])=>`<tr><th style="width:9em">${n}</th><td>${v[k].map(esc).join(', ')||'—'}</td></tr>`).join('')}</table></div>`:''}
   ${all.length?`<div class="dois"><div><h3>Vértices (ETRS89)</h3><table><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th></tr>${vert}</table></div>
   <div><h3>Lados</h3><table><tr><th>Lado</th><th class="n">Comprimento</th><th>Orientação</th></tr>${lados}</table></div></div>
   <h3>Como chegar</h3><p>Centro do terreno: ${dms(c[0],'N','S')}, ${dms(c[1],'E','O')} (${c[0].toFixed(6)}, ${c[1].toFixed(6)}).<br>Google Maps: https://maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}</p>`:''}
   ${t.notas&&o.notas?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
-  <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas do terreno calculadas a partir das coordenadas dos vértices. A área do artigo é a da caderneta e pode não coincidir com a do terreno: um artigo pode estar em compropriedade (ver quota) ou o terreno corresponder só a parte dele, e as áreas matriciais antigas são muitas vezes aproximadas. a classificação do PDM refere-se ao ponto central do terreno. Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
+  <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas do terreno calculadas a partir das coordenadas dos vértices. A área do artigo é a da caderneta e pode não coincidir com a do terreno: um artigo pode estar em compropriedade (ver quota) ou o terreno corresponder só a parte dele, e as áreas matriciais antigas são muitas vezes aproximadas. A classificação do PDM é aproximada (percentagens estimadas sobre o polígono). A tracejado amarelo no mapa: limite do artigo segundo o BUPi (Mapa Público, georreferenciação declarada pelos proprietários). Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
 }
 let pMaps=[];
 const espera=l=>new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};l.once('load',f);setTimeout(f,5000)});
@@ -333,6 +335,7 @@ async function imprimir(o){
     // mapa de pormenor: satélite + polígono + vértices + medidas
     const m1=mapaFixo('pm1');pMaps.push(m1);
     const s1=L.tileLayer(sat._url,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(m1);
+    t.artigos.forEach(a=>{if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2.5,dashArray:'7 6',fill:false}).addTo(m1)});
     t.polys.forEach((p,ri)=>{L.polygon(p,{color:'#ff6f59',weight:3,fillOpacity:.12}).addTo(m1);
       p.forEach((x,j)=>{const n=p[(j+1)%p.length];
         L.circleMarker(x,{radius:4,color:'#fff',weight:2,fillColor:'#ff6f59',fillOpacity:1}).addTo(m1);
