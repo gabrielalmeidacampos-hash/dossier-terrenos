@@ -282,6 +282,7 @@ function ficha(t){
    <dt>Registo predial</dt><dd>${esc(t.descricao||'—')}</dd>
    ${t.pdm?`<dt>PDM</dt><dd>${esc(t.pdm)}</dd>`:''}
    ${vendaTxt(t)?`<dt>Venda</dt><dd><b>${esc(vendaTxt(t))}</b>${t.venda.obs?'<br>'+esc(t.venda.obs):''}</dd>`:''}
+   ${t.avaliacao&&!ver?`<dt>Valor indicativo</dt><dd>${esc(t.avaliacao)} <span class="hint">(só aqui, não vai na partilha nem no PDF)</span></dd>`:''}
    ${t.acesso?`<dt>Acessos</dt><dd>${esc(t.acesso)}</dd>`:''}
    ${t.relevo?`<dt>Relevo</dt><dd>${esc(t.relevo)}</dd>`:''}
    ${t.fogo?`<dt>Incêndio</dt><dd>${esc(t.fogo)}</dd>`:''}
