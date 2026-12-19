@@ -64,9 +64,6 @@ body.imprimir .tot,body.imprimir #q,body.imprimir #lst,body.imprimir #det .row,b
 <body>
 <header>
   <h1>Dossier de Terrenos</h1>
-  <button class="pri" id="bNovo">+ Novo terreno</button>
-  <label class="btn" style="color:#fff;font-size:14px;display:inline-flex;align-items:center">Importar KML / GeoJSON / cópia<input type="file" id="fImp" accept=".kml,.geojson,.json" hidden multiple></label>
-  <button id="bBackup">Guardar cópia</button>
   <button id="bGeo">Exportar GeoJSON</button>
 </header>
 <main>
@@ -92,9 +89,22 @@ const b64d=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace
 let db,ver=null;
 if(location.hash.startsWith('#v=')){try{ver=b64d(location.hash.slice(3));ver.id='v';ver.artigos=(ver.artigos||[]).map((a,i)=>({...a,id:'a'+i}));ver.polys=ver.polys||[]}catch(e){ver=null}}
 if(ver){db={terrenos:[ver]};document.body.classList.add('ver')}
-else try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!db||!Array.isArray(db.terrenos))db={terrenos:[]};
-const save=()=>{if(ver)return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Não foi possível guardar no navegador. Faça uma cópia de segurança.')}};
+if(!db)db={terrenos:[]};
+let msg='A carregar os terrenos…';
+const KK='dossierTerrenos.chave';
+if(location.hash.startsWith('#k=')){try{localStorage.setItem(KK,location.hash.slice(3))}catch(e){}history.replaceState(null,'',location.pathname)}
+const bin=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function carregar(){
+  let k=null;try{k=localStorage.getItem(KK)}catch(e){}
+  if(!k){msg='Este dossier é privado. Abra uma vez neste dispositivo o link-chave que recebeu; depois os terrenos aparecem sempre.';return}
+  try{
+    const f=await(await fetch('dados.enc?'+Date.now(),{cache:'no-store'})).json();
+    const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
+    const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(f.iv)},key,bin(f.ct))));
+    db={terrenos:d.terrenos||[]};msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;
+  }catch(e){msg='Não foi possível abrir os dados. A chave deste dispositivo pode estar errada: abra de novo o link-chave.'}
+}
+const save=()=>{};
 
 let selId=db.terrenos[0]?.id||null, editing=false, q='';
 const cur=()=>db.terrenos.find(t=>t.id===selId);
@@ -168,7 +178,7 @@ function render(){
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
-  <div id="lst">${lista.map(x=>`<button class="item${x.id===selId?' sel':''}" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([x.freguesia,x.concelho].filter(Boolean).join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||'<p class="hint">Ainda não há terrenos neste dispositivo. Carregue em “+ Novo terreno” ou importe a sua cópia de segurança (.json).</p>'}</div>
+  <div id="lst">${lista.map(x=>`<button class="item${x.id===selId?' sel':''}" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([x.freguesia,x.concelho].filter(Boolean).join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
   <div id="det">${t?(editing?form(t):ficha(t)):''}</div>`;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>{if(editing)return toast('Termine a edição primeiro.');selId=b.dataset.id;render();draw(true)});
@@ -190,7 +200,7 @@ function ficha(t){
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
   <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
   ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
-  <div class="row">${ver?`<button class="pri" id="bAdd">Guardar no meu dossier</button><button id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bEd">Editar</button><button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button><button id="bDel">Apagar</button></div>
+  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="shViz" checked style="width:auto"> Incluir os nomes dos vizinhos</label>
@@ -198,14 +208,11 @@ function ficha(t){
    <input id="shLink" readonly style="margin-top:8px;font-size:13px" aria-label="Link de partilha">
    <div class="row"><button class="pri" id="shCopy">Copiar link</button><a class="btn" id="shWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a><button id="shPdf">Ficha em PDF</button></div>
    ${location.protocol==='file:'?'<p class="hint">Atenção: o link só funciona para outras pessoas quando a app estiver aberta a partir do endereço online.</p>':''}</div>`}
-  ${ver?'':`<div id="cDel" hidden class="art">Apagar “${esc(t.nome)}”? <div class="row"><button class="pri" id="bDelY">Sim, apagar</button><button id="bDelN">Cancelar</button></div></div>`}`;
+`;
 }
 function bindFicha(t){
   $('bZoom').onclick=()=>draw(true);
   if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});
-    $('bAdd').onclick=()=>{let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!d||!Array.isArray(d.terrenos))d={terrenos:[]};
-      const n={...JSON.parse(JSON.stringify(t)),id:uid()};delete n.semViz;n.artigos=n.artigos.map(a=>({n:'',s:'',e:'',w:'',...a,id:uid()}));
-      d.terrenos.push(n);try{localStorage.setItem(KEY,JSON.stringify(d));location.href=location.pathname}catch(e){toast('Não foi possível guardar neste navegador.')}};
     return}
   $('shPdf').onclick=()=>imprimir({viz:$('shViz').checked,notas:$('shNot').checked});
   const link=()=>{const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,
@@ -216,10 +223,6 @@ function bindFicha(t){
   $('bShare').onclick=()=>{$('cShare').hidden=!$('cShare').hidden;link()};
   $('shViz').onchange=link;$('shNot').onchange=link;
   $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiado.')}catch(e){$('shLink').select();toast('Selecione o link e copie.')}};
-  $('bEd').onclick=()=>{editing=true;render();draw()};
-  $('bDel').onclick=()=>$('cDel').hidden=false;
-  $('bDelN').onclick=()=>$('cDel').hidden=true;
-  $('bDelY').onclick=()=>{db.terrenos=db.terrenos.filter(x=>x.id!==t.id);selId=db.terrenos[0]?.id||null;save();render();draw(true)};
 }
 
 const fld=(id,lab,val,ph='')=>`<div><label for="${id}">${lab}</label><input id="${id}" value="${esc(val)}" placeholder="${esc(ph)}"></div>`;
@@ -281,11 +284,6 @@ function bindForm(t){
   $('bCancel').onclick=()=>{pts=null;if(t._novo){db.terrenos=db.terrenos.filter(x=>x!==t);selId=db.terrenos[0]?.id||null;editing=false;snap=null;render();draw(true);return}const o=JSON.parse(snap);Object.assign(t,o);editing=false;snap=null;render();draw(true)};
 }
 
-$('bNovo').onclick=()=>{
-  if(editing)return toast('Termine a edição primeiro.');
-  const t={id:uid(),_novo:1,nome:'Novo terreno',freguesia:'',concelho:'',distrito:'',descricao:'',notas:'',polys:[],artigos:[{id:uid(),tipo:'Rústico',numero:'',seccao:'',freguesia:'',area:'',n:'',s:'',e:'',w:''}]};
-  db.terrenos.push(t);selId=t.id;editing=true;snap=null;render();draw();
-};
 
 // ---- coordenadas escritas ----
 const fnum=x=>parseFloat(String(x||0).replace(',','.'));
@@ -326,30 +324,10 @@ function kmlPolys(txt){
     });
   });
 }
-$('fImp').onchange=async e=>{
-  for(const f of e.target.files){
-    try{
-      const txt=await f.text();let ps=[];
-      if(/\.kml$/i.test(f.name))ps=kmlPolys(txt);
-      else{const j=JSON.parse(txt);
-        if(Array.isArray(j.terrenos)){db=j;selId=db.terrenos[0]?.id||null;editing=false;save();toast('Cópia de segurança restaurada.');continue}
-        ps=geoPolys(j);}
-      if(!ps.length){toast(`Não encontrei polígonos em ${f.name}.`);continue}
-      const rings=ps.map(p=>{const r=p.ring;if(r.length>1&&r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1])r.pop();return r});
-      if(editing&&cur()){cur().polys.push(...rings)}
-      else{
-        ps.forEach((p,i)=>{const t={id:uid(),nome:String(p.nome||f.name.replace(/\.\w+$/,'')+(ps.length>1?' '+(i+1):'')),freguesia:'',concelho:'',distrito:'',descricao:'',notas:'Importado de '+f.name,polys:[rings[i]],artigos:[]};db.terrenos.push(t);selId=t.id});
-        save();}
-      toast(`${ps.length} polígono(s) importado(s) de ${f.name}.`);
-    }catch(err){toast(`Erro ao ler ${f.name}: ${err.message}`)}
-  }
-  e.target.value='';render();draw(true);
-};
 
 // ---- exportação ----
 function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-$('bBackup').onclick=()=>dl(`dossier-terrenos-${hoje()}.json`,db,'application/json');
 $('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',features:db.terrenos.filter(t=>t.polys.length).map(t=>({type:'Feature',properties:{nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,area_m2:Math.round(area(t.polys)),artigos:t.artigos.map(a=>`${a.tipo} ${a.numero}`).join('; ')},geometry:{type:'MultiPolygon',coordinates:t.polys.map(p=>[[...p,p[0]].map(([a,b])=>[b,a])])}}))},'application/geo+json');
 
 function $(i){return document.getElementById(i)}
@@ -358,6 +336,7 @@ let tt;function toast(m){const e=$('toast');e.textContent=m;e.style.display='blo
 if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
 addEventListener('hashchange',()=>location.reload());
 render();draw(true);
+if(!ver)carregar().then(()=>{render();draw(true)});
 }
 </script>
 </body>
