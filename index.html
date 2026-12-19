@@ -113,7 +113,18 @@ const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
 const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(map);
 const ruas=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
 const nomes=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(map);
-L.control.layers({'Satélite':sat,'Mapa':ruas},{'Nomes de locais':nomes}).addTo(map);
+// PDM de Pombal (ArcGIS Server do Município), pedido como imagens por mosaico
+const Esri=L.TileLayer.extend({getTileUrl(c){const s=this.getTileSize(),z=c.z,P=p=>L.CRS.EPSG3857.project(map.unproject(p,z)),
+  a=P(L.point(c.x*s.x,(c.y+1)*s.y)),b=P(L.point((c.x+1)*s.x,c.y*s.y));
+  return `${this._url}/export?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${s.x},${s.y}&format=png32&transparent=true&dpi=96&f=image`}});
+const PDM='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/';
+const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
+L.control.layers({'Satélite':sat,'Mapa':ruas},{'Nomes de locais':nomes,
+  'PDM Pombal: ordenamento (classes de solo)':pdm('PO_ClassificacaoSolo'),
+  'PDM Pombal: RAN':pdm('PG_RAN'),
+  'PDM Pombal: REN':pdm('PG_REN'),
+  'PDM Pombal: condicionantes gerais':pdm('PG_CondicionantesGerais',.8),
+  'PDM Pombal: perigosidade de incêndio':pdm('PG_PerigosidadeIncendioFlorestal')},{collapsed:true}).addTo(map);
 L.control.scale({imperial:false}).addTo(map);
 const layer=L.featureGroup().addTo(map);
 
@@ -193,6 +204,7 @@ function ficha(t){
    <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):'— (sem polígono)'}</dd>
    <dt>Área nas cadernetas</dt><dd>${ar?fmtA(ar):'—'}${ad&&ar?` <span class="hint">(diferença ${Math.round((ad-ar)/ar*100)}%)</span>`:''}</dd>
    <dt>Registo predial</dt><dd>${esc(t.descricao||'—')}</dd>
+   ${t.pdm?`<dt>PDM</dt><dd>${esc(t.pdm)}</dd>`:''}
   </dl>
   <h3>Artigos matriciais</h3>
   ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc(a.freguesia||'')}${a.area?' · '+fmtA(num(a.area)):''}</div>
@@ -215,7 +227,7 @@ function bindFicha(t){
   if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});
     return}
   $('shPdf').onclick=()=>imprimir({viz:$('shViz').checked,notas:$('shNot').checked});
-  const link=()=>{const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,
+  const link=()=>{const o={nome:t.nome,pdm:t.pdm,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,
       artigos:t.artigos.map(({id,n,s,e,w,...a})=>$('shViz').checked?{...a,n,s,e,w}:a)};
     if(!$('shViz').checked)o.semViz=1;
     if($('shNot').checked)o.notas=t.notas;
