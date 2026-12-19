@@ -128,6 +128,7 @@ function abrir(id){selId=id;if(vista!=='t')history.pushState({t:1},'');vista='t'
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!pr){map.invalidateSize();if(vista==='l')draw(true)}},300)});
 addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
 const cur=()=>db.terrenos.find(t=>t.id===selId);
+const centro=t=>t.polys.length?(c=>[c.lat,c.lng])(L.latLngBounds(t.polys.flat()).getCenter()):t.ponto||null;
 const CATS={florestal:['Pinhal / florestal','#7bc96f'],agricola:['Cultura / agrícola','#f4d35e'],urbano:['Urbano / casa','#c77dff']};
 const cat=t=>t.cat||(t.artigos.some(a=>/urbano/i.test(a.tipo))?'urbano':/pinhal|eucal|mato|florest/i.test(t.nome+' '+t.artigos.map(a=>a.desc||'').join(' '))?'florestal':'agricola');
 const fmtEur=v=>Number(v).toLocaleString('pt-PT',{maximumFractionDigits:0})+' €';
@@ -147,23 +148,34 @@ const PDM='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/';
 // Ortofotomapa 2023 do Município de Pombal (fora do concelho vê-se a imagem Esri por baixo)
 const ORTO='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/Ortos2023/MapServer';
 const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}),o=new Esri(ORTO,{maxZoom:21,minZoom:15,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:[[39.80,-8.88],[40.03,-8.46]],attribution:'Ortofotomapa 2023 © Município de Pombal'});return {g:L.layerGroup([e,o]),e,o}};
-const orto=ortoGrupo().g.addTo(map);
+const orto=ortoGrupo().g;
+// Ortofotomapas nacionais da DGT (WMS)
+const dgt=(url,layer,attr,o={})=>L.tileLayer.wms(url,{layers:layer,format:'image/jpeg',version:'1.3.0',maxZoom:21,maxNativeZoom:o.nz||19,attribution:attr+' © DGT'});
+const D25=()=>dgt('https://geo.dgterritorio.gov.pt/wms/ortos2025/service','Ortos2025-RGB','Ortofotomapa 2025');
+const dgt25=D25().addTo(map);
 // Imagens de outros anos: ortofotos da Câmara e arquivo histórico da Esri (Wayback)
 const CMB='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/';
 const WB=[["2026-12-17",12718],["2025-12-18",13192],["2024-12-12",16453],["2023-12-07",56102],["2022-12-14",45134],["2021-12-21",26120],["2020-12-16",29260],["2019-12-12",4756],["2018-12-14",23448],["2017-11-16",25521],["2016-12-20",18966],["2015-12-16",28163],["2014-12-30",5844]];
 const PBB=[[39.80,-8.88],[40.03,-8.46]];
-const ANOS=[['c2018','Câmara 2018',()=>new Esri(CMB+'ortos18/MapServer',{maxZoom:21,minZoom:16,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2018 © Município de Pombal'})],
+const ANOS=[
+ ['d2023','DGT 2023 (satélite)',()=>dgt('https://ortos.dgterritorio.gov.pt/wms/ortosat2023','ortoSat2023-CorVerdadeira','OrtoSat 2023')],
+ ['d2023f','DGT 2023 infravermelho',()=>dgt('https://ortos.dgterritorio.gov.pt/wms/ortosat2023','ortoSat2023-FalsaCor','OrtoSat 2023 falsa cor')],
+ ['d2021','DGT 2021',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2021','Ortos2021-RGB','Ortofotomapa 2021',{nz:18})],
+ ['d2021i','DGT 2021 infravermelho',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2021','Ortos2021-IRG','Ortofotomapa 2021 IRG',{nz:18})],
+ ['d2018','DGT 2018',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2018','Ortos2018-RGB','Ortofotomapa 2018')],
+ ['d2004','DGT 2004-2006',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2004-2006','Ortos2004-2006-RGB','Ortofotomapa 2004-2006',{nz:18})],
+ ['d1995','DGT 1995 infravermelho',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos1995','Ortos1995-FalsaCor','Ortofotomapa 1995',{nz:17})],['c2018','Câmara 2018',()=>new Esri(CMB+'ortos18/MapServer',{maxZoom:21,minZoom:16,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2018 © Município de Pombal'})],
  ['c2015','Câmara 2015',()=>new Esri(CMB+'Ortos2015Pombal/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2015 © Município de Pombal'})],
  ['c1999','Câmara 1999',()=>new Esri(CMB+'Ortos1999/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 1999 © Município de Pombal'})],
  ...WB.map(([d,id])=>['w'+id,'Esri '+d.slice(0,7),()=>L.tileLayer(`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem Esri World Imagery (Wayback '+d+')'})])];
 let anoL=null;
 const anoC=L.control({position:'topright'});anoC.onAdd=()=>{const d=L.DomUtil.create('div','anoc');L.DomEvent.disableClickPropagation(d);
-  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual</option><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
+  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual (2025)</option><optgroup label="DGT (nacional)">${ANOS.filter(a=>a[0][0]==='d').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
   d.querySelector('select').onchange=e=>{if(anoL){map.removeLayer(anoL);anoL=null}const a=ANOS.find(x=>x[0]===e.target.value);const r=d.querySelector('input');r.hidden=!a;if(a){anoL=a[2]();anoL.setOpacity(r.value/100);anoL.addTo(map);if(e.target.value==='c2018'&&map.getZoom()<16)toast('Aproxime o mapa para ver a imagem de 2018.')}draw()};
   d.querySelector('input').oninput=e=>{if(anoL)anoL.setOpacity(e.target.value/100)};
   return d};
 const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
-L.control.layers({'Ortofoto 2023 (Pombal)':orto,'Satélite Esri':sat,'Mapa':ruas},{'Nomes de locais':nomes,
+L.control.layers({'Ortofoto DGT 2025':dgt25,'Ortofoto Câmara 2023':orto,'Satélite Esri':sat,'Mapa':ruas},{'Nomes de locais':nomes,
   'PDM Pombal: ordenamento (classes de solo)':pdm('PO_ClassificacaoSolo'),
   'PDM Pombal: RAN':pdm('PG_RAN'),
   'PDM Pombal: REN':pdm('PG_REN'),
@@ -283,6 +295,7 @@ function ficha(t){
   <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
   ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
   <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>
+  ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="shViz" checked style="width:auto"> Incluir os nomes dos vizinhos</label>
@@ -294,6 +307,8 @@ function ficha(t){
 }
 function bindFicha(t){
   $('bZoom').onclick=()=>draw(true);
+  if($('bKml'))$('bKml').onclick=()=>{const k=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(t.nome)}</name><Style id="s"><LineStyle><color>ff596fff</color><width>3</width></LineStyle><PolyStyle><color>33596fff</color></PolyStyle></Style>${t.polys.map((p,i)=>`<Placemark><name>${esc(t.nome)}${t.polys.length>1?' '+(i+1):''}</name><styleUrl>#s</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...p,p[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}${t.artigos.filter(a=>a.bupi).map(a=>`<Placemark><name>BUPi ${esc(a.numero)}</name><Style><LineStyle><color>ff66d1ff</color><width>2</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...a.bupi.anel,a.bupi.anel[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`;
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}));a.download=(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'')+'.kml';document.body.append(a);a.click();a.remove()};
   if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});
     return}
   $('shPdf').onclick=()=>imprimir({viz:$('shViz').checked,notas:$('shNot').checked});
@@ -382,7 +397,7 @@ async function imprimir(o){
     const b=t.polys.length?L.latLngBounds(t.polys.flat()):L.latLngBounds([t.ponto,t.ponto]);
     // mapa de pormenor: satélite + polígono + vértices + medidas
     const m1=mapaFixo('pm1');pMaps.push(m1);
-    const og=ortoGrupo();og.g.addTo(m1);const s1=og.e;espere.push(espera(og.o));
+    const s1=D25().addTo(m1);
     t.artigos.forEach(a=>{if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2.5,dashArray:'7 6',fill:false}).addTo(m1)});
     t.polys.forEach((p,ri)=>{L.polygon(p,{color:'#ff6f59',weight:3,fillOpacity:.12}).addTo(m1);
       p.forEach((x,j)=>{const n=p[(j+1)%p.length];
