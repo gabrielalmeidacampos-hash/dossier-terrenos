@@ -40,7 +40,7 @@ dt{color:var(--mute)}dd{margin:0}
 label{font-size:13px;color:var(--mute);display:block}
 .viz li{margin:2px 0}
 .hint{font-size:13px;color:var(--mute)}
-.lbl{background:#00463ce6;color:#fff;border:0;border-radius:6px;font:600 12px Inter,sans-serif;padding:3px 7px;box-shadow:none;white-space:nowrap}
+.lbl{max-width:130px;white-space:normal!important;text-align:center;background:#00463ce6;color:#fff;border:0;border-radius:6px;font:600 12px Inter,sans-serif;padding:3px 7px;box-shadow:none;white-space:nowrap}
 .lbl::before{display:none}
 .nm{background:#fff;color:#00463c;border:2px solid #00463c;font:700 13px Inter,sans-serif}
 .vx{background:#fff;border:3px solid #ff6f59;border-radius:50%;cursor:move}.vx.mid{background:#ff6f59aa;border:2px solid #fff;cursor:copy}.vx.first{background:#ff6f59}
@@ -153,7 +153,7 @@ function draw(fit){
       const v=vizinhos(t),c=b.getCenter(),pos={n:[b.getNorth(),c.lng,'top'],s:[b.getSouth(),c.lng,'bottom'],e:[c.lat,b.getEast(),'right'],w:[c.lat,b.getWest(),'left']};
       if(!(t.semViz||pr&&!pr.viz))for(const[k,nm]of DIRS)if(v[k].length){
         const[la,ln,d]=pos[k];
-        L.tooltip({permanent:true,direction:d,offset:{top:[0,-8],bottom:[0,8],right:[8,0],left:[-8,0]}[d],className:'lbl'}).setLatLng([la,ln]).setContent(`${nm}: ${v[k].map(esc).join(', ')}`).addTo(layer);
+        L.tooltip({permanent:true,direction:d,offset:{top:[0,-8],bottom:[0,8],right:[8,0],left:[-8,0]}[d],className:'lbl'}).setLatLng([la,ln]).setContent(`${nm}:${'ew'.includes(k)?'<br>':' '}${v[k].map(esc).join(', ')}`).addTo(layer);
       }
     }
   }
@@ -177,7 +177,7 @@ function draw(fit){
     L.polyline(pts,{color:'#ff6f59',weight:3,dashArray:'6 6'}).addTo(layer);
     pts.forEach((v,j)=>L.marker(v,{icon:L.divIcon({className:'vx'+(j?'':' first'),iconSize:[16,16]})}).addTo(layer).on('click',e=>{L.DomEvent.stop(e);if(!j)fecha()}));
   }
-  if(fit){const t=cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[60,60],maxZoom:19});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
+  if(fit){const t=cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[Math.min(150,map.getSize().x/3),50],maxZoom:19});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
 }
 
 function render(){
@@ -189,7 +189,7 @@ function render(){
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
-  <div id="lst">${lista.map(x=>`<button class="item${x.id===selId?' sel':''}" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([x.freguesia,x.concelho].filter(Boolean).join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
+  <div id="lst">${lista.map(x=>`<button class="item${x.id===selId?' sel':''}" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
   <div id="det">${t?(editing?form(t):ficha(t)):''}</div>`;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>{if(editing)return toast('Termine a edição primeiro.');selId=b.dataset.id;render();draw(true)});
@@ -200,7 +200,7 @@ function ficha(t){
   const v=vizinhos(t),ad=area(t.polys),ar=areaReg(t);
   return `<h2>${esc(t.nome||'Sem nome')}</h2>
   <dl>
-   <dt>Localização</dt><dd>${esc([t.freguesia,t.concelho,t.distrito].filter(Boolean).join(', ')||'—')}</dd>
+   <dt>Localização</dt><dd>${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', ')||'—')}</dd>
    <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):'— (sem polígono)'}</dd>
    <dt>Área nas cadernetas</dt><dd>${ar?fmtA(ar):'—'}${ad&&ar?` <span class="hint">(diferença ${Math.round((ad-ar)/ar*100)}%)</span>`:''}</dd>
    <dt>Registo predial</dt><dd>${esc(t.descricao||'—')}</dd>
