@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dossier de Terrenos</title>
+<meta name="claude:search" content="Arquivo pessoal de terrenos com mapa de satélite. Cada terreno tem o seu polígono desenhado ou importado (KML, GeoJSON), área calculada, artigos matriciais da caderneta predial e confrontações com os vizinhos a norte, sul, nascente e poente.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--panel:light-dark(#f6f7f4,#161e1b);--ink:light-dark(#16201c,#e8efe9);--mute:light-dark(#5b6762,#9aa8a1);--line:light-dark(#dfe3dc,#2a3530);--brand:#00463c;--lime:#e6f5c8;--accent:#ff6f59}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;height:100vh;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+header{background:var(--brand);color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px}
+h1{font:700 22px/1.1 "Inter Tight",sans-serif;margin:0 auto 0 0;color:var(--lime)}
+button,.btn{font:500 14px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:9px 13px;cursor:pointer;min-height:40px}
+header button,header .btn{background:transparent;color:#fff;border-color:#ffffff55}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(300px,420px) 1fr;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px}
+#map{height:100%;min-height:300px}
+.tot{display:flex;gap:18px;margin:4px 0 12px}
+.tot b{display:block;font:700 26px/1.1 "Inter Tight",sans-serif;color:var(--brand)}
+:root[data-theme=dark] .tot b{color:var(--lime)}
+@media(prefers-color-scheme:dark){.tot b{color:var(--lime)}}
+.tot span{font-size:13px;color:var(--mute)}
+input,select,textarea{font:16px Inter,sans-serif;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.item{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px}
+.item.sel{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
+.item small{color:var(--mute);display:block}
+h2{font:700 22px/1.15 "Inter Tight",sans-serif;margin:6px 0}
+h3{font:600 15px Inter,sans-serif;margin:18px 0 6px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+dt{color:var(--mute)}dd{margin:0}
+.art{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+label{font-size:13px;color:var(--mute);display:block}
+.viz li{margin:2px 0}
+.hint{font-size:13px;color:var(--mute)}
+.lbl{background:#00463ce6;color:#fff;border:0;border-radius:6px;font:600 12px Inter,sans-serif;padding:3px 7px;box-shadow:none;white-space:nowrap}
+.lbl::before{display:none}
+.nm{background:#fff;color:#00463c;border:2px solid #00463c;font:700 13px Inter,sans-serif}
+.vx{background:#fff;border:3px solid #ff6f59;border-radius:50%;cursor:move}.vx.mid{background:#ff6f59aa;border:2px solid #fff;cursor:copy}.vx.first{background:#ff6f59}
+#map.desenho,#map.desenho .leaflet-interactive{cursor:crosshair}
+body.ver header button,body.ver header label{display:none!important}body.ver body.ver #q,body.ver .tot,body.ver #lst{display:none}
+body.imprimir{height:auto;overflow:visible;display:block;max-width:700px;margin:0 auto;background:#fff;color:#16201c}
+:root:has(body.imprimir){color-scheme:light}
+body.imprimir header,body.imprimir .lbl{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body.imprimir header button,body.imprimir header label{display:none!important}
+body.imprimir main{display:flex;flex-direction:column}
+body.imprimir #map{order:-1;height:420px;min-height:0;width:100%}
+body.imprimir aside{overflow:visible;border:0;background:#fff}
+body.imprimir .tot,body.imprimir #q,body.imprimir #lst,body.imprimir #det .row,body.imprimir #cShare,body.imprimir #cDel,body.imprimir #det p.hint,body.imprimir .leaflet-control-zoom,body.imprimir .leaflet-control-layers,body.imprimir #toast{display:none!important}
+.art{break-inside:avoid}#rodape{display:none}body.imprimir #rodape{display:block;padding:8px 14px;font-size:12px;color:#5b6762}
+#bVolta{display:none}body.imprimir #bVolta{display:block;position:fixed;top:10px;right:10px;z-index:3000}
+@media print{@page{margin:12mm}#bVolta{display:none!important}}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:2000}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#map{order:-1}aside{border-right:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dossier de Terrenos</h1>
+  <button class="pri" id="bNovo">+ Novo terreno</button>
+  <label class="btn" style="color:#fff;font-size:14px;display:inline-flex;align-items:center">Importar KML / GeoJSON / cópia<input type="file" id="fImp" accept=".kml,.geojson,.json" hidden multiple></label>
+  <button id="bBackup">Guardar cópia</button>
+  <button id="bGeo">Exportar GeoJSON</button>
+</header>
+<main>
+  <aside id="side"></aside>
+  <div id="map"></div>
+</main>
+<div id="rodape"></div><button id="bVolta" class="pri">Voltar à app</button>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
+<script>
+{
+const KEY='dossierTerrenos.v1';
+const DIRS=[['n','Norte'],['s','Sul'],['e','Nascente'],['w','Poente']];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+proj4.defs('EPSG:3763','+proj=tmerc +lat_0=39.6682583333333 +lon_0=-8.13310833333333 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+
+
+const b64e=o=>{const u=new TextEncoder().encode(JSON.stringify(o));let b='';u.forEach(c=>b+=String.fromCharCode(c));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const b64d=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+let db,ver=null;
+if(location.hash.startsWith('#v=')){try{ver=b64d(location.hash.slice(3));ver.id='v';ver.artigos=(ver.artigos||[]).map((a,i)=>({...a,id:'a'+i}));ver.polys=ver.polys||[]}catch(e){ver=null}}
+if(ver){db={terrenos:[ver]};document.body.classList.add('ver')}
+else try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!db||!Array.isArray(db.terrenos))db={terrenos:[]};
+const save=()=>{if(ver)return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Não foi possível guardar no navegador. Faça uma cópia de segurança.')}};
+
+let selId=db.terrenos[0]?.id||null, editing=false, q='';
+const cur=()=>db.terrenos.find(t=>t.id===selId);
+
+const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(map);
+const ruas=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
+const nomes=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(map);
+L.control.layers({'Satélite':sat,'Mapa':ruas},{'Nomes de locais':nomes}).addTo(map);
+L.control.scale({imperial:false}).addTo(map);
+const layer=L.featureGroup().addTo(map);
+
+const ringArea=p=>{if(p.length<3)return 0;const R=6378137,d=Math.PI/180;let a=0;for(let i=0;i<p.length;i++){const[la1,ln1]=p[i],[la2,ln2]=p[(i+1)%p.length];a+=(ln2-ln1)*d*(2+Math.sin(la1*d)+Math.sin(la2*d))}return Math.abs(a*R*R/2)};
+const area=polys=>polys.reduce((s,p)=>s+ringArea(p),0);
+const fmtA=m=>m>=10000?`${(m/10000).toLocaleString('pt-PT',{maximumFractionDigits:2})} ha`:`${m.toLocaleString('pt-PT',{maximumFractionDigits:1})} m²`;
+const num=v=>parseFloat(String(v||'').replace(/\s/g,'').replace(',','.'))||0;
+const areaReg=t=>t.artigos.reduce((s,a)=>s+num(a.area),0);
+function vizinhos(t){
+  const o={};for(const[k]of DIRS)o[k]=[...new Set(t.artigos.map(a=>(a[k]||'').trim()).filter(Boolean))];return o;
+}
+
+function draw(fit){
+  layer.clearLayers();const polyOf=[];
+  for(const t of db.terrenos){
+    const sel=t.id===selId;
+    for(const p of t.polys){
+      const pg=L.polygon(p,{color:sel?'#ff6f59':'#e6f5c8',weight:sel?3:2,fillOpacity:sel?.25:.12}).addTo(layer);
+      if(sel)polyOf.push(pg);
+      pg.on('click',()=>{if(!editing){selId=t.id;render();draw()}});
+      pg.bindTooltip(esc(t.nome),{sticky:true});
+    }
+    if(sel&&t.polys.length){
+      const b=L.latLngBounds(t.polys.flat());
+      L.tooltip({permanent:true,direction:'center',className:'lbl nm'}).setLatLng(b.getCenter()).setContent(esc(t.nome)).addTo(layer);
+      const v=vizinhos(t),c=b.getCenter(),pos={n:[b.getNorth(),c.lng,'top'],s:[b.getSouth(),c.lng,'bottom'],e:[c.lat,b.getEast(),'right'],w:[c.lat,b.getWest(),'left']};
+      if(!(t.semViz||pr&&!pr.viz))for(const[k,nm]of DIRS)if(v[k].length){
+        const[la,ln,d]=pos[k];
+        L.tooltip({permanent:true,direction:d,offset:{top:[0,-8],bottom:[0,8],right:[8,0],left:[-8,0]}[d],className:'lbl'}).setLatLng([la,ln]).setContent(`${nm}: ${v[k].map(esc).join(', ')}`).addTo(layer);
+      }
+    }
+  }
+  const t0=cur();
+  if(editing&&t0){
+    const vIco=L.divIcon({className:'vx',iconSize:[16,16]}),mIco=L.divIcon({className:'vx mid',iconSize:[12,12]});
+    t0.polys.forEach((p,i)=>{
+      const pg=polyOf[i];
+      p.forEach((v,j)=>{
+        const m=L.marker(v,{icon:vIco,draggable:true,title:'Arraste para mover. Duplo clique para apagar.'}).addTo(layer);
+        m.on('drag',e=>{const l=e.target.getLatLng();p[j]=[+l.lat.toFixed(7),+l.lng.toFixed(7)];pg.setLatLngs(p)});
+        m.on('dragend',()=>{render();draw()});
+        m.on('dblclick',e=>{L.DomEvent.stop(e);if(p.length>3){p.splice(j,1);render();draw()}else toast('Um polígono precisa de pelo menos 3 vértices.')});
+        const n=p[(j+1)%p.length];
+        L.marker([(v[0]+n[0])/2,(v[1]+n[1])/2],{icon:mIco,title:'Clique para acrescentar um vértice'}).addTo(layer).on('click',e=>{L.DomEvent.stop(e);p.splice(j+1,0,[(v[0]+n[0])/2,(v[1]+n[1])/2]);render();draw()});
+      });
+    });
+  }
+  $('map').classList.toggle('desenho',!!pts);pts?map.doubleClickZoom.disable():map.doubleClickZoom.enable();
+  if(pts){
+    L.polyline(pts,{color:'#ff6f59',weight:3,dashArray:'6 6'}).addTo(layer);
+    pts.forEach((v,j)=>L.marker(v,{icon:L.divIcon({className:'vx'+(j?'':' first'),iconSize:[16,16]})}).addTo(layer).on('click',e=>{L.DomEvent.stop(e);if(!j)fecha()}));
+  }
+  if(fit){const t=cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[60,60],maxZoom:19});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
+}
+
+function render(){
+  const s=document.getElementById('side');
+  const tot=db.terrenos.reduce((a,t)=>a+area(t.polys),0);
+  const nArt=db.terrenos.reduce((a,t)=>a+t.artigos.length,0);
+  const lista=db.terrenos.filter(t=>!q||JSON.stringify(t).toLowerCase().includes(q.toLowerCase()));
+  const t=cur();
+  s.innerHTML=`
+  <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
+  <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
+  <div id="lst">${lista.map(x=>`<button class="item${x.id===selId?' sel':''}" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([x.freguesia,x.concelho].filter(Boolean).join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||'<p class="hint">Ainda não há terrenos neste dispositivo. Carregue em “+ Novo terreno” ou importe a sua cópia de segurança (.json).</p>'}</div>
+  <div id="det">${t?(editing?form(t):ficha(t)):''}</div>`;
+  s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
+  s.querySelectorAll('.item').forEach(b=>b.onclick=()=>{if(editing)return toast('Termine a edição primeiro.');selId=b.dataset.id;render();draw(true)});
+  t&&(editing?bindForm(t):bindFicha(t));
+}
+
+function ficha(t){
+  const v=vizinhos(t),ad=area(t.polys),ar=areaReg(t);
+  return `<h2>${esc(t.nome||'Sem nome')}</h2>
+  <dl>
+   <dt>Localização</dt><dd>${esc([t.freguesia,t.concelho,t.distrito].filter(Boolean).join(', ')||'—')}</dd>
+   <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):'— (sem polígono)'}</dd>
+   <dt>Área nas cadernetas</dt><dd>${ar?fmtA(ar):'—'}${ad&&ar?` <span class="hint">(diferença ${Math.round((ad-ar)/ar*100)}%)</span>`:''}</dd>
+   <dt>Registo predial</dt><dd>${esc(t.descricao||'—')}</dd>
+  </dl>
+  <h3>Artigos matriciais</h3>
+  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc(a.freguesia||'')}${a.area?' · '+fmtA(num(a.area)):''}</div>
+   ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
+  ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
+  <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
+  ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
+  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bEd">Editar</button><button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button><button id="bDel">Apagar</button></div>
+  <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
+   <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
+   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="shViz" checked style="width:auto"> Incluir os nomes dos vizinhos</label>
+   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;margin-top:6px"><input type="checkbox" id="shNot" style="width:auto"> Incluir as notas</label>
+   <input id="shLink" readonly style="margin-top:8px;font-size:13px" aria-label="Link de partilha">
+   <div class="row"><button class="pri" id="shCopy">Copiar link</button><a class="btn" id="shWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a><button id="shPdf">Ficha em PDF</button></div>
+   ${location.protocol==='file:'?'<p class="hint">Atenção: o link só funciona para outras pessoas quando a app estiver aberta a partir do endereço online.</p>':''}</div>`}
+  ${ver?'':`<div id="cDel" hidden class="art">Apagar “${esc(t.nome)}”? <div class="row"><button class="pri" id="bDelY">Sim, apagar</button><button id="bDelN">Cancelar</button></div></div>`}`;
+}
+function bindFicha(t){
+  $('bZoom').onclick=()=>draw(true);
+  if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});return}
+  $('shPdf').onclick=()=>imprimir({viz:$('shViz').checked,notas:$('shNot').checked});
+  const link=()=>{const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,
+      artigos:t.artigos.map(({id,n,s,e,w,...a})=>$('shViz').checked?{...a,n,s,e,w}:a)};
+    if(!$('shViz').checked)o.semViz=1;
+    if($('shNot').checked)o.notas=t.notas;
+    const u=location.href.split('#')[0]+'#v='+b64e(o);$('shLink').value=u;$('shWa').href='https://wa.me/?text='+encodeURIComponent(`Terreno ${t.nome}: ${u}`)};
+  $('bShare').onclick=()=>{$('cShare').hidden=!$('cShare').hidden;link()};
+  $('shViz').onchange=link;$('shNot').onchange=link;
+  $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiado.')}catch(e){$('shLink').select();toast('Selecione o link e copie.')}};
+  $('bEd').onclick=()=>{editing=true;render();draw()};
+  $('bDel').onclick=()=>$('cDel').hidden=false;
+  $('bDelN').onclick=()=>$('cDel').hidden=true;
+  $('bDelY').onclick=()=>{db.terrenos=db.terrenos.filter(x=>x.id!==t.id);selId=db.terrenos[0]?.id||null;save();render();draw(true)};
+}
+
+const fld=(id,lab,val,ph='')=>`<div><label for="${id}">${lab}</label><input id="${id}" value="${esc(val)}" placeholder="${esc(ph)}"></div>`;
+function form(t){
+  return `<h2>Editar terreno</h2>
+  ${fld('tNome','Nome',t.nome,'Ex.: Pinhal da Cruz')}
+  <div class="grid2">${fld('tFreg','Freguesia',t.freguesia)}${fld('tConc','Concelho',t.concelho)}</div>
+  <div class="grid2">${fld('tDist','Distrito',t.distrito)}${fld('tDesc','Registo predial',t.descricao,'Conservatória, nº descrição')}</div>
+  <h3>Polígono no mapa</h3>
+  <p class="hint">${t.polys.length?`${t.polys.length} polígono(s), ${fmtA(area(t.polys))}. Arraste os pontos brancos no mapa para acertar; clique nos pequenos para acrescentar um vértice; duplo clique num ponto para o apagar.`:'Ainda sem polígono. Desenhe-o no mapa ou importe um ficheiro KML/GeoJSON (ex.: do BUPi).'}</p>
+  ${pts?`<div class="art"><strong>A desenhar: ${pts.length} ponto(s)${pts.length>2?', '+fmtA(ringArea(pts)):''}</strong><p class="hint">Clique no mapa em cada canto do terreno. Para fechar, clique no primeiro ponto ou em Terminar.</p>
+  <div class="row"><button class="pri" id="bFim"${pts.length<3?' disabled':''}>Terminar</button><button id="bUndo"${pts.length?'':' disabled'}>Desfazer ponto</button><button id="bStop">Cancelar desenho</button></div></div>`
+  :`<div class="row"><button id="bDraw">Desenhar polígono</button>${t.polys.length?'<button id="bClr">Apagar polígonos</button>':''}</div>`}
+  ${pts?'':`<details><summary class="hint" style="cursor:pointer;padding:6px 0">Introduzir coordenadas (de um levantamento topográfico)</summary>
+  <p class="hint">Um ponto por linha, longitude e latitude. Aceita graus/minutos/segundos (08° 39' 36,736" 39° 55' 21,435"), graus decimais ou PT-TM06 em metros.</p>
+  <textarea id="tCoord" rows="5"></textarea><div class="row"><button id="bCoord">Criar polígono com estas coordenadas</button></div></details>`}
+  <h3>Artigos matriciais (dados da caderneta)</h3>
+  <div id="arts">${t.artigos.map(artForm).join('')}</div>
+  <button id="bArt">+ Adicionar artigo</button>
+  <h3>Notas</h3><textarea id="tNotas" rows="3">${esc(t.notas)}</textarea>
+  <div class="row"><button class="pri" id="bOk">Guardar</button><button id="bCancel">Cancelar</button></div>`;
+}
+const artForm=a=>`<div class="art" data-a="${esc(a.id)}">
+  <div class="grid2"><div><label>Tipo</label><select data-k="tipo">${['Rústico','Urbano','Misto'].map(o=>`<option${o===a.tipo?' selected':''}>${o}</option>`).join('')}</select></div>
+  <div><label>Nº do artigo</label><input data-k="numero" value="${esc(a.numero)}"></div></div>
+  <div class="grid2"><div><label>Secção</label><input data-k="seccao" value="${esc(a.seccao)}"></div><div><label>Área na caderneta (m²)</label><input data-k="area" inputmode="decimal" value="${esc(a.area)}"></div></div>
+  <div><label>Freguesia</label><input data-k="freguesia" value="${esc(a.freguesia)}"></div>
+  <div class="grid2">${DIRS.map(([k,n])=>`<div><label>${n}</label><input data-k="${k}" value="${esc(a[k])}"></div>`).join('')}</div>
+  <div class="row"><button data-rm="${esc(a.id)}">Remover artigo</button></div></div>`;
+
+let snap=null,pts=null,pr=null;
+async function imprimir(o){
+  const t=cur();if(!t)return;pr=o;
+  const h=document.querySelector('h1'),h0=h.textContent;h.textContent='Ficha de terreno';
+  const d=new Date();$('rodape').textContent=`Ficha gerada a ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()} · Dossier de Terrenos`;
+  document.body.classList.add('imprimir');render();map.invalidateSize();draw(true);
+  toast('A preparar a ficha…');
+  await new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};sat.once('load',f);setTimeout(f,3000)});
+  const fim=()=>{if(!pr)return;pr=null;document.body.classList.remove('imprimir');h.textContent=h0;render();map.invalidateSize();draw(true)};
+  addEventListener('afterprint',fim,{once:true});
+  try{window.print()}catch(e){toast('Use o menu do navegador: Imprimir > Guardar como PDF.')}
+  $('bVolta').onclick=fim;
+}
+function fecha(){const t=cur();if(pts&&pts.length>2&&t){t.polys.push(pts);pts=null;render();draw()}}
+map.on('click',e=>{if(!pts)return;pts.push([+e.latlng.lat.toFixed(7),+e.latlng.lng.toFixed(7)]);render();draw()});
+function bindForm(t){
+  if(!snap)snap=JSON.stringify(t);
+  const sync=()=>{
+    t.nome=$('tNome').value;t.freguesia=$('tFreg').value;t.concelho=$('tConc').value;t.distrito=$('tDist').value;t.descricao=$('tDesc').value;t.notas=$('tNotas').value;
+    document.querySelectorAll('#arts .art').forEach(el=>{const a=t.artigos.find(x=>x.id===el.dataset.a);el.querySelectorAll('[data-k]').forEach(i=>a[i.dataset.k]=i.value)});
+  };
+  $('det').oninput=sync;$('det').onchange=sync;
+  $('bArt').onclick=()=>{sync();t.artigos.push({id:uid(),tipo:'Rústico',numero:'',seccao:'',freguesia:t.freguesia,area:'',n:'',s:'',e:'',w:''});render();draw()};
+  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{sync();t.artigos=t.artigos.filter(a=>a.id!==b.dataset.rm);render();draw()});
+  if(pts){$('bFim').onclick=fecha;$('bUndo').onclick=()=>{pts.pop();render();draw()};$('bStop').onclick=()=>{pts=null;render();draw()}}
+  else{$('bCoord').onclick=()=>{sync();const r=parseCoords($('tCoord').value);if(r.length<3)return toast('Preciso de pelo menos 3 pontos válidos.');t.polys.push(r);render();draw(true);toast(`Polígono criado com ${r.length} vértices: ${fmtA(ringArea(r))}.`)};
+  $('bDraw').onclick=()=>{sync();pts=[];render();draw()};if($('bClr'))$('bClr').onclick=()=>{sync();t.polys=[];render();draw()}}
+  $('bOk').onclick=()=>{sync();delete t._novo;if(pts&&pts.length>2)t.polys.push(pts);pts=null;editing=false;snap=null;save();render();draw(true);toast('Guardado.')};
+  $('bCancel').onclick=()=>{pts=null;if(t._novo){db.terrenos=db.terrenos.filter(x=>x!==t);selId=db.terrenos[0]?.id||null;editing=false;snap=null;render();draw(true);return}const o=JSON.parse(snap);Object.assign(t,o);editing=false;snap=null;render();draw(true)};
+}
+
+$('bNovo').onclick=()=>{
+  if(editing)return toast('Termine a edição primeiro.');
+  const t={id:uid(),_novo:1,nome:'Novo terreno',freguesia:'',concelho:'',distrito:'',descricao:'',notas:'',polys:[],artigos:[{id:uid(),tipo:'Rústico',numero:'',seccao:'',freguesia:'',area:'',n:'',s:'',e:'',w:''}]};
+  db.terrenos.push(t);selId=t.id;editing=true;snap=null;render();draw();
+};
+
+// ---- coordenadas escritas ----
+const fnum=x=>parseFloat(String(x||0).replace(',','.'));
+function parseCoords(txt){
+  const out=[];
+  for(const l of txt.split(/\n/)){
+    let v=[...l.matchAll(/(-?\d+(?:[.,]\d+)?)\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*['’′]\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:"|''|”|″))?\s*([NSEWO])?/gi)]
+      .map(m=>{let d=Math.abs(fnum(m[1]))+fnum(m[2])/60+fnum(m[3])/3600;if(/^-/.test(m[1])||/[SWO]/i.test(m[4]||''))d=-d;return d});
+    if(v.length<2){const n=[...l.matchAll(/-?\d+(?:\.\d+)?(?:,\d+)?/g)].map(m=>fnum(m[0]));if(n.length<2)continue;v=n.slice(-2)}
+    else v=v.slice(-2);
+    let[a,b]=v,ll;
+    if(Math.abs(a)>180||Math.abs(b)>180)ll=toLL([a,b]);
+    else{let lat=Math.abs(a)>=30&&Math.abs(a)<=45&&!(Math.abs(b)>=30&&Math.abs(b)<=45)?a:b,lon=lat===a?b:a;if(lon>0&&lon<32)lon=-lon;ll=[lat,lon]}
+    out.push([+ll[0].toFixed(7),+ll[1].toFixed(7)]);
+  }
+  if(out.length>1&&out[0][0]===out.at(-1)[0]&&out[0][1]===out.at(-1)[1])out.pop();
+  return out;
+}
+// ---- importação ----
+const toLL=([x,y])=>Math.abs(x)>180||Math.abs(y)>90?(([lng,lat])=>[lat,lng])(proj4('EPSG:3763','EPSG:4326',[x,y])):[y,x];
+function geoPolys(g){
+  if(!g)return[];
+  if(g.type==='FeatureCollection')return g.features.flatMap(f=>geoPolys(f).map(p=>({...p,nome:p.nome||nomeProps(f.properties)})));
+  if(g.type==='Feature')return geoPolys(g.geometry).map(p=>({...p,nome:nomeProps(g.properties)}));
+  if(g.type==='Polygon')return[{ring:g.coordinates[0].map(toLL)}];
+  if(g.type==='MultiPolygon')return g.coordinates.map(c=>({ring:c[0].map(toLL)}));
+  if(g.type==='GeometryCollection')return g.geometries.flatMap(geoPolys);
+  return[];
+}
+const nomeProps=p=>p&&(p.nome||p.name||p.Name||p.NOME||p.artigo||p.ARTIGO||p.id_bupi||'');
+function kmlPolys(txt){
+  const d=new DOMParser().parseFromString(txt,'text/xml');
+  return[...d.getElementsByTagName('Placemark')].flatMap(pm=>{
+    const nm=pm.getElementsByTagName('name')[0]?.textContent||'';
+    return[...pm.getElementsByTagName('Polygon')].map(pg=>{
+      const c=(pg.getElementsByTagName('outerBoundaryIs')[0]||pg).getElementsByTagName('coordinates')[0].textContent.trim().split(/\s+/).map(s=>s.split(',').map(Number));
+      return{nome:nm,ring:c.map(toLL)};
+    });
+  });
+}
+$('fImp').onchange=async e=>{
+  for(const f of e.target.files){
+    try{
+      const txt=await f.text();let ps=[];
+      if(/\.kml$/i.test(f.name))ps=kmlPolys(txt);
+      else{const j=JSON.parse(txt);
+        if(Array.isArray(j.terrenos)){db=j;selId=db.terrenos[0]?.id||null;editing=false;save();toast('Cópia de segurança restaurada.');continue}
+        ps=geoPolys(j);}
+      if(!ps.length){toast(`Não encontrei polígonos em ${f.name}.`);continue}
+      const rings=ps.map(p=>{const r=p.ring;if(r.length>1&&r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1])r.pop();return r});
+      if(editing&&cur()){cur().polys.push(...rings)}
+      else{
+        ps.forEach((p,i)=>{const t={id:uid(),nome:String(p.nome||f.name.replace(/\.\w+$/,'')+(ps.length>1?' '+(i+1):'')),freguesia:'',concelho:'',distrito:'',descricao:'',notas:'Importado de '+f.name,polys:[rings[i]],artigos:[]};db.terrenos.push(t);selId=t.id});
+        save();}
+      toast(`${ps.length} polígono(s) importado(s) de ${f.name}.`);
+    }catch(err){toast(`Erro ao ler ${f.name}: ${err.message}`)}
+  }
+  e.target.value='';render();draw(true);
+};
+
+// ---- exportação ----
+function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
+const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+$('bBackup').onclick=()=>dl(`dossier-terrenos-${hoje()}.json`,db,'application/json');
+$('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',features:db.terrenos.filter(t=>t.polys.length).map(t=>({type:'Feature',properties:{nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,area_m2:Math.round(area(t.polys)),artigos:t.artigos.map(a=>`${a.tipo} ${a.numero}`).join('; ')},geometry:{type:'MultiPolygon',coordinates:t.polys.map(p=>[[...p,p[0]].map(([a,b])=>[b,a])])}}))},'application/geo+json');
+
+function $(i){return document.getElementById(i)}
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)}
+
+if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
+addEventListener('hashchange',()=>location.reload());
+render();draw(true);
+}
+</script>
+</body>
+</html>
