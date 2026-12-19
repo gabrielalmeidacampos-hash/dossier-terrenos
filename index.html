@@ -30,6 +30,7 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;padding:8px 10px;bor
 .item{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px}
 .item.sel{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
 .item small{color:var(--mute);display:block}
+.anoc{background:rgba(16,32,26,.85);padding:5px;border-radius:8px;display:flex;flex-direction:column;gap:4px}.anoc select{font-size:13px;padding:4px;max-width:150px;width:auto}.anoc input{width:140px}body.imprimir .anoc{display:none}
 .mleg{background:rgba(16,32,26,.82);color:#fff;font-size:12px;line-height:1.5;padding:5px 8px;border-radius:8px}.mleg svg{vertical-align:middle;margin-right:5px}
 body.imprimir .mleg{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{padding:6px 10px;border-radius:16px;font-size:14px;display:inline-flex;align-items:center;gap:6px}.chips button.on{border-color:var(--accent);background:var(--accent);color:#10201a}.chips i,.dot{display:inline-block;width:10px;height:10px;border-radius:50%}.dot{margin-right:7px}.chips .mapa{margin-left:auto}
@@ -147,6 +148,20 @@ const PDM='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/';
 const ORTO='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/Ortos2023/MapServer';
 const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}),o=new Esri(ORTO,{maxZoom:21,minZoom:15,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:[[39.80,-8.88],[40.03,-8.46]],attribution:'Ortofotomapa 2023 © Município de Pombal'});return {g:L.layerGroup([e,o]),e,o}};
 const orto=ortoGrupo().g.addTo(map);
+// Imagens de outros anos: ortofotos da Câmara e arquivo histórico da Esri (Wayback)
+const CMB='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/';
+const WB=[["2026-12-17",12718],["2025-12-18",13192],["2024-12-12",16453],["2023-12-07",56102],["2022-12-14",45134],["2021-12-21",26120],["2020-12-16",29260],["2019-12-12",4756],["2018-12-14",23448],["2017-11-16",25521],["2016-12-20",18966],["2015-12-16",28163],["2014-12-30",5844]];
+const PBB=[[39.80,-8.88],[40.03,-8.46]];
+const ANOS=[['c2018','Câmara 2018',()=>new Esri(CMB+'ortos18/MapServer',{maxZoom:21,minZoom:16,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2018 © Município de Pombal'})],
+ ['c2015','Câmara 2015',()=>new Esri(CMB+'Ortos2015Pombal/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2015 © Município de Pombal'})],
+ ['c1999','Câmara 1999',()=>new Esri(CMB+'Ortos1999/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 1999 © Município de Pombal'})],
+ ...WB.map(([d,id])=>['w'+id,'Esri '+d.slice(0,7),()=>L.tileLayer(`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem Esri World Imagery (Wayback '+d+')'})])];
+let anoL=null;
+const anoC=L.control({position:'topright'});anoC.onAdd=()=>{const d=L.DomUtil.create('div','anoc');L.DomEvent.disableClickPropagation(d);
+  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual</option><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
+  d.querySelector('select').onchange=e=>{if(anoL){map.removeLayer(anoL);anoL=null}const a=ANOS.find(x=>x[0]===e.target.value);const r=d.querySelector('input');r.hidden=!a;if(a){anoL=a[2]();anoL.setOpacity(r.value/100);anoL.addTo(map);if(e.target.value==='c2018'&&map.getZoom()<16)toast('Aproxime o mapa para ver a imagem de 2018.')}draw()};
+  d.querySelector('input').oninput=e=>{if(anoL)anoL.setOpacity(e.target.value/100)};
+  return d};
 const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
 L.control.layers({'Ortofoto 2023 (Pombal)':orto,'Satélite Esri':sat,'Mapa':ruas},{'Nomes de locais':nomes,
   'PDM Pombal: ordenamento (classes de solo)':pdm('PO_ClassificacaoSolo'),
@@ -155,6 +170,7 @@ L.control.layers({'Ortofoto 2023 (Pombal)':orto,'Satélite Esri':sat,'Mapa':ruas
   'PDM Pombal: condicionantes gerais':pdm('PG_CondicionantesGerais',.8),
   'Perigosidade de incêndio rural (atual)':new Esri('https://sig.cm-pombal.pt/arcgis/rest/services/GTF/Perig_estrutural/MapServer',{opacity:.55,maxZoom:21,minZoom:11,attribution:'© Município de Pombal'}),
   'Faixas de gestão de combustível':new Esri('https://sig.cm-pombal.pt/arcgis/rest/services/PMDFCI/FGC_POMBAL_PMDFCI/MapServer',{opacity:.6,maxZoom:21,minZoom:11,attribution:'© Município de Pombal'})},{collapsed:true}).addTo(map);
+anoC.addTo(map);
 L.control.scale({imperial:false}).addTo(map);
 const layer=L.featureGroup().addTo(map);
 
@@ -179,7 +195,7 @@ function draw(fit){legenda();
     if(vista==='l'&&fc&&(fc==='venda'?!(t.venda&&/venda/i.test(t.venda.estado||'')):cat(t)!==fc))continue;
     const sel=vista==='t'&&t.id===selId;
     for(const p of t.polys){
-      const pg=L.polygon(p,{color:sel?'#ff6f59':CATS[cat(t)][1],weight:sel?3:2,fillOpacity:sel?.25:vista==='l'?.35:.12}).addTo(layer);
+      const pg=L.polygon(p,{color:sel?'#ff6f59':CATS[cat(t)][1],weight:sel?3:2,fillOpacity:sel?(anoL?0:.25):vista==='l'?.35:.12}).addTo(layer);
       if(sel)polyOf.push(pg);
       pg.on('click',()=>abrir(t.id));
       pg.bindTooltip(esc(t.nome),{sticky:true});
