@@ -124,7 +124,8 @@ addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
 const cur=()=>db.terrenos.find(t=>t.id===selId);
 
 const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
-const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(map);
+const ESRI_SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const sat=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'});
 const ruas=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
 const nomes=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(map);
 // PDM de Pombal (ArcGIS Server do Município), pedido como imagens por mosaico
@@ -132,8 +133,12 @@ const Esri=L.TileLayer.extend({getTileUrl(c){const s=this.getTileSize(),z=c.z,P=
   a=P(L.point(c.x*s.x,(c.y+1)*s.y)),b=P(L.point((c.x+1)*s.x,c.y*s.y));
   return `${this._url}/export?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${s.x},${s.y}&format=png32&transparent=true&dpi=96&f=image`}});
 const PDM='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/';
+// Ortofotomapa 2023 do Município de Pombal (fora do concelho vê-se a imagem Esri por baixo)
+const ORTO='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/Ortos2023/MapServer';
+const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}),o=new Esri(ORTO,{maxZoom:21,minZoom:12,attribution:'Ortofotomapa 2023 © Município de Pombal'});return {g:L.layerGroup([e,o]),e,o}};
+const orto=ortoGrupo().g.addTo(map);
 const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
-L.control.layers({'Satélite':sat,'Mapa':ruas},{'Nomes de locais':nomes,
+L.control.layers({'Ortofoto 2023 (Pombal)':orto,'Satélite Esri':sat,'Mapa':ruas},{'Nomes de locais':nomes,
   'PDM Pombal: ordenamento (classes de solo)':pdm('PO_ClassificacaoSolo'),
   'PDM Pombal: RAN':pdm('PG_RAN'),
   'PDM Pombal: REN':pdm('PG_REN'),
@@ -335,7 +340,7 @@ async function imprimir(o){
     const b=t.polys.length?L.latLngBounds(t.polys.flat()):L.latLngBounds([t.ponto,t.ponto]);
     // mapa de pormenor: satélite + polígono + vértices + medidas
     const m1=mapaFixo('pm1');pMaps.push(m1);
-    const s1=L.tileLayer(sat._url,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(m1);
+    const og=ortoGrupo();og.g.addTo(m1);const s1=og.e;espere.push(espera(og.o));
     t.artigos.forEach(a=>{if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2.5,dashArray:'7 6',fill:false}).addTo(m1)});
     t.polys.forEach((p,ri)=>{L.polygon(p,{color:'#ff6f59',weight:3,fillOpacity:.12}).addTo(m1);
       p.forEach((x,j)=>{const n=p[(j+1)%p.length];
