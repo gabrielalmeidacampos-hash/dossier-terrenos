@@ -190,7 +190,7 @@ function ficha(t){
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
   <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
   ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
-  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bEd">Editar</button><button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button><button id="bDel">Apagar</button></div>
+  <div class="row">${ver?`<button class="pri" id="bAdd">Guardar no meu dossier</button><button id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bEd">Editar</button><button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button><button id="bDel">Apagar</button></div>
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="shViz" checked style="width:auto"> Incluir os nomes dos vizinhos</label>
@@ -202,7 +202,11 @@ function ficha(t){
 }
 function bindFicha(t){
   $('bZoom').onclick=()=>draw(true);
-  if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});return}
+  if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});
+    $('bAdd').onclick=()=>{let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!d||!Array.isArray(d.terrenos))d={terrenos:[]};
+      const n={...JSON.parse(JSON.stringify(t)),id:uid()};delete n.semViz;n.artigos=n.artigos.map(a=>({n:'',s:'',e:'',w:'',...a,id:uid()}));
+      d.terrenos.push(n);try{localStorage.setItem(KEY,JSON.stringify(d));location.href=location.pathname}catch(e){toast('Não foi possível guardar neste navegador.')}};
+    return}
   $('shPdf').onclick=()=>imprimir({viz:$('shViz').checked,notas:$('shNot').checked});
   const link=()=>{const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,
       artigos:t.artigos.map(({id,n,s,e,w,...a})=>$('shViz').checked?{...a,n,s,e,w}:a)};
