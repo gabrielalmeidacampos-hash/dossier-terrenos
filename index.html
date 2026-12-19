@@ -221,12 +221,12 @@ function ficha(t){
    <dt>Localização</dt><dd>${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', ')||'—')}</dd>
    <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):'— (sem polígono)'}</dd>
    ${t.polys.length?`<dt>Perímetro</dt><dd>${fmtM(perim(t))}</dd>`:''}
-   <dt>Área nas cadernetas</dt><dd>${ar?fmtA(ar):'—'}${ad&&ar?` <span class="hint">(diferença ${Math.round((ad-ar)/ar*100)}%)</span>`:''}</dd>
+   <dt>Área total dos artigos</dt><dd>${ar?fmtA(ar)+' <span class="hint">(na caderneta)</span>':'—'}</dd>
    <dt>Registo predial</dt><dd>${esc(t.descricao||'—')}</dd>
    ${t.pdm?`<dt>PDM</dt><dd>${esc(t.pdm)}</dd>`:''}
   </dl>
   <h3>Artigos matriciais</h3>
-  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · '+fmtA(num(a.area))+' na caderneta':''}</div>
+  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
    ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
    ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
@@ -304,17 +304,17 @@ function relatorio(t,o){
   <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}</p>
   ${all.length?`<div id="pm1" class="pm"></div>`:''}
   <div class="topo">${all.length?`<div><div id="pm2" class="pm"></div><p class="leg">Localização (o círculo vermelho marca o terreno)</p></div>`:''}<div>
-  <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área nas cadernetas</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
+  <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
   ${t.pdm?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div></div>
   <div class="blk"><h3>Artigos matriciais</h3>
-  <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th class="n">Área na caderneta</th><th class="n">VPT</th></tr>
-  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td><td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td></tr>`).join('')}</table></div>
+  <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th>Quota</th><th class="n">Área do artigo</th><th class="n">VPT</th></tr>
+  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td>${esc(a.parte||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td><td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td></tr>`).join('')}</table></div>
   ${viz?`<div class="blk"><h3>Confrontações</h3><table>${DIRS.map(([k,n])=>`<tr><th style="width:9em">${n}</th><td>${v[k].map(esc).join(', ')||'—'}</td></tr>`).join('')}</table></div>`:''}
   ${all.length?`<div class="dois"><div><h3>Vértices (ETRS89)</h3><table><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th></tr>${vert}</table></div>
   <div><h3>Lados</h3><table><tr><th>Lado</th><th class="n">Comprimento</th><th>Orientação</th></tr>${lados}</table></div></div>
   <h3>Como chegar</h3><p>Centro do terreno: ${dms(c[0],'N','S')}, ${dms(c[1],'E','O')} (${c[0].toFixed(6)}, ${c[1].toFixed(6)}).<br>Google Maps: https://maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}</p>`:''}
   ${t.notas&&o.notas?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
-  <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas calculadas a partir das coordenadas dos vértices; a classificação do PDM refere-se ao ponto central do terreno. Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
+  <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas do terreno calculadas a partir das coordenadas dos vértices. A área do artigo é a da caderneta e pode não coincidir com a do terreno: um artigo pode estar em compropriedade (ver quota) ou o terreno corresponder só a parte dele, e as áreas matriciais antigas são muitas vezes aproximadas. a classificação do PDM refere-se ao ponto central do terreno. Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
 }
 let pMaps=[];
 const espera=l=>new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};l.once('load',f);setTimeout(f,5000)});
