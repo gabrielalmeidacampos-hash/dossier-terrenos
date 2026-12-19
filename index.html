@@ -161,6 +161,7 @@ function draw(fit){
       pg.on('click',()=>abrir(t.id));
       pg.bindTooltip(esc(t.nome),{sticky:true});
     }
+    if(t.ponto&&!t.polys.length){const mk=L.circleMarker(t.ponto,{radius:sel?10:7,color:sel?'#ff6f59':'#e6f5c8',weight:3,fillOpacity:.35}).addTo(layer);mk.on('click',()=>abrir(t.id));mk.bindTooltip(esc(t.nome));if(sel&&!pr)L.tooltip({permanent:true,direction:'top',offset:[0,-10],className:'lbl nm'}).setLatLng(t.ponto).setContent(esc(t.nome)).addTo(layer)}
     if(sel)for(const a of t.artigos)if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2,dashArray:'6 6',fill:false,interactive:false}).addTo(layer);
     if(sel&&t.polys.length){
       const b=L.latLngBounds(t.polys.flat());
@@ -192,7 +193,7 @@ function draw(fit){
     L.polyline(pts,{color:'#ff6f59',weight:3,dashArray:'6 6'}).addTo(layer);
     pts.forEach((v,j)=>L.marker(v,{icon:L.divIcon({className:'vx'+(j?'':' first'),iconSize:[16,16]})}).addTo(layer).on('click',e=>{L.DomEvent.stop(e);if(!j)fecha()}));
   }
-  if(fit){const t=vista==='t'&&cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[pr?110:Math.min(150,map.getSize().x/3),pr?40:50],maxZoom:20});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
+  if(fit){const t=vista==='t'&&cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[pr?110:Math.min(150,map.getSize().x/3),pr?40:50],maxZoom:20});else if(t&&t.ponto)map.setView(t.ponto,18);else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
 }
 
 function render(){
@@ -210,7 +211,7 @@ function render(){
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
-  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
+  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
 `;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
@@ -221,7 +222,7 @@ function ficha(t){
   return `<h2>${esc(t.nome||'Sem nome')}</h2>
   <dl>
    <dt>Localização</dt><dd>${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', ')||'—')}</dd>
-   <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):'— (sem polígono)'}</dd>
+   <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):t.ponto?'— (só a localização, assinalada no mapa)':'— (sem polígono)'}</dd>
    ${t.polys.length?`<dt>Perímetro</dt><dd>${fmtM(perim(t))}</dd>`:''}
    <dt>Área total dos artigos</dt><dd>${ar?fmtA(ar)+' <span class="hint">(na caderneta)</span>':'—'}</dd>
    <dt>Registo predial</dt><dd>${esc(t.descricao||'—')}</dd>
@@ -250,7 +251,7 @@ function bindFicha(t){
   if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});
     return}
   $('shPdf').onclick=()=>imprimir({viz:$('shViz').checked,notas:$('shNot').checked});
-  const link=()=>{const o={nome:t.nome,pdm:t.pdm,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,
+  const link=()=>{const o={nome:t.nome,pdm:t.pdm,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,ponto:t.ponto,
       artigos:t.artigos.map(({id,n,s,e,w,...a})=>$('shViz').checked?{...a,n,s,e,w}:a)};
     if(!$('shViz').checked)o.semViz=1;
     if($('shNot').checked)o.notas=t.notas;
@@ -299,14 +300,14 @@ const pnome=(t,ri,j)=>(t.polys.length>1?String.fromCharCode(65+ri)+'-':'')+'P'+j
 const perim=t=>t.polys.reduce((s,p)=>s+p.reduce((a,v,j)=>a+dist(v,p[(j+1)%p.length]),0),0);
 function relatorio(t,o){
   const viz=!(t.semViz||!o.viz),v=vizinhos(t),ad=area(t.polys),ar=areaReg(t),d=new Date(),all=t.polys.flat();
-  const c=all.length?[all.reduce((s,p)=>s+p[0],0)/all.length,all.reduce((s,p)=>s+p[1],0)/all.length]:null;
+  const c=!all.length&&t.ponto?t.ponto:all.length?[all.reduce((s,p)=>s+p[0],0)/all.length,all.reduce((s,p)=>s+p[1],0)/all.length]:null;
   const hoje=`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
   const vert=t.polys.flatMap((p,ri)=>p.map((x,j)=>`<tr><td>${pnome(t,ri,j)}</td><td>${dms(x[0],'N','S')}</td><td>${dms(x[1],'E','O')}</td></tr>`)).join('');
   const lados=t.polys.flatMap((p,ri)=>p.map((x,j)=>{const n=p[(j+1)%p.length],b=rumo(x,n);return `<tr><td>${pnome(t,ri,j)} → ${pnome(t,ri,(j+1)%p.length)}</td><td class="n">${fmtM(dist(x,n))}</td><td>${ROSA[Math.round(b/22.5)%16]} (${Math.round(b)}°)</td></tr>`})).join('');
   return `<h2>${esc(t.nome)}</h2>
   <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}</p>
-  ${all.length?`<div id="pm1" class="pm"></div>`:''}
-  <div class="topo">${all.length?`<div><div id="pm2" class="pm"></div><p class="leg">Localização (o círculo vermelho marca o terreno)</p></div>`:''}<div>
+  ${all.length||t.ponto?`<div id="pm1" class="pm"></div>`:''}
+  <div class="topo">${all.length||t.ponto?`<div><div id="pm2" class="pm"></div><p class="leg">Localização (o círculo vermelho marca o terreno)</p></div>`:''}<div>
   <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
   ${t.pdm?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div></div>
   <div class="blk"><h3>Artigos matriciais</h3>
@@ -330,8 +331,8 @@ async function imprimir(o){
   toast('A preparar a ficha…');
   pMaps.forEach(m=>m.remove());pMaps=[];
   const espere=[];
-  if(t.polys.length){
-    const b=L.latLngBounds(t.polys.flat());
+  if(t.polys.length||t.ponto){
+    const b=t.polys.length?L.latLngBounds(t.polys.flat()):L.latLngBounds([t.ponto,t.ponto]);
     // mapa de pormenor: satélite + polígono + vértices + medidas
     const m1=mapaFixo('pm1');pMaps.push(m1);
     const s1=L.tileLayer(sat._url,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}).addTo(m1);
@@ -341,7 +342,7 @@ async function imprimir(o){
         L.circleMarker(x,{radius:4,color:'#fff',weight:2,fillColor:'#ff6f59',fillOpacity:1}).addTo(m1);
         L.tooltip({permanent:true,direction:'top',offset:[0,-4],className:'lbl pt'}).setLatLng(x).setContent(pnome(t,ri,j)).addTo(m1);
         L.tooltip({permanent:true,direction:'center',className:'lbl med'}).setLatLng([(x[0]+n[0])/2,(x[1]+n[1])/2]).setContent(fmtM(dist(x,n)).replace(/,(\d)\d m/,',$1 m')).addTo(m1)})});
-    m1.fitBounds(b,{padding:[45,45],maxZoom:20});L.control.scale({imperial:false}).addTo(m1);
+    if(t.polys.length)m1.fitBounds(b,{padding:[45,45],maxZoom:20});else{m1.setView(t.ponto,18);L.circleMarker(t.ponto,{radius:12,color:'#fff',weight:3,fillColor:'#ff6f59',fillOpacity:.6}).addTo(m1)}L.control.scale({imperial:false}).addTo(m1);
     espere.push(espera(s1));
     // mapa de localização: mapa com nomes de lugares
     const m2=mapaFixo('pm2');pMaps.push(m2);
