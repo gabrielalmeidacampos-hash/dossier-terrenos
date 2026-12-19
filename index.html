@@ -42,14 +42,14 @@ label{font-size:13px;color:var(--mute);display:block}
 .hint{font-size:13px;color:var(--mute)}
 .lbl{max-width:130px;white-space:normal!important;text-align:center;background:#00463ce6;color:#fff;border:0;border-radius:6px;font:600 12px Inter,sans-serif;padding:3px 7px;box-shadow:none;white-space:nowrap}
 .lbl::before{display:none}
-.nm{background:#fff;color:#00463c;border:2px solid #00463c;font:700 13px Inter,sans-serif}
+.nm{white-space:nowrap!important;max-width:none;background:#fff;color:#00463c;border:2px solid #00463c;font:700 13px Inter,sans-serif}
 .vx{background:#fff;border:3px solid #ff6f59;border-radius:50%;cursor:move}.vx.mid{background:#ff6f59aa;border:2px solid #fff;cursor:copy}.vx.first{background:#ff6f59}
 #map.desenho,#map.desenho .leaflet-interactive{cursor:crosshair}
 body.ver header button,body.ver header label{display:none!important}body.ver body.ver #q,body.ver .tot,body.ver #lst{display:none}
 body.imprimir{height:auto;overflow:visible;display:block;max-width:700px;margin:0 auto;background:#fff;color:#16201c}
 :root:has(body.imprimir){color-scheme:light}
 body.imprimir header,body.imprimir .lbl{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body.imprimir header button,body.imprimir header label{display:none!important}
+body.imprimir header button,body.imprimir header label,body.imprimir #bVolt,body.imprimir #selT{display:none!important}
 body.imprimir main{display:flex;flex-direction:column}
 body.imprimir #map{order:-1;height:420px;min-height:0;width:100%}
 body.imprimir aside{overflow:visible;border:0;background:#fff}
@@ -58,7 +58,8 @@ body.imprimir .tot,body.imprimir #q,body.imprimir #lst,body.imprimir #det .row,b
 #bVolta{display:none}body.imprimir #bVolta{display:block;position:fixed;top:10px;right:10px;z-index:3000}
 @media print{@page{margin:12mm}#bVolta{display:none!important}}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:2000}
-@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#map{order:-1}aside{border-right:0;border-top:1px solid var(--line)}}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#map{order:-1}aside{border-right:0;border-top:1px solid var(--line)}body.vl main{grid-template-rows:1fr}body.vl #map{display:none}}
+.item{padding:14px 16px}.item strong{font-size:17px}
 </style>
 </head>
 <body>
@@ -106,7 +107,10 @@ async function carregar(){
 }
 const save=()=>{};
 
-let selId=db.terrenos[0]?.id||null, editing=false, q='';
+let selId=db.terrenos[0]?.id||null, editing=false, q='', vista=ver?'t':'l';
+function aplicar(){document.body.classList.toggle('vl',vista==='l');render();map.invalidateSize();draw(true);scrollTo(0,0);$('side').scrollTop=0}
+function abrir(id){selId=id;if(vista!=='t')history.pushState({t:1},'');vista='t';aplicar()}
+addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
 const cur=()=>db.terrenos.find(t=>t.id===selId);
 
 const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
@@ -140,11 +144,11 @@ function vizinhos(t){
 function draw(fit){
   layer.clearLayers();const polyOf=[];
   for(const t of db.terrenos){
-    const sel=t.id===selId;
+    const sel=vista==='t'&&t.id===selId;
     for(const p of t.polys){
       const pg=L.polygon(p,{color:sel?'#ff6f59':'#e6f5c8',weight:sel?3:2,fillOpacity:sel?.25:.12}).addTo(layer);
       if(sel)polyOf.push(pg);
-      pg.on('click',()=>{if(!editing){selId=t.id;render();draw()}});
+      pg.on('click',()=>abrir(t.id));
       pg.bindTooltip(esc(t.nome),{sticky:true});
     }
     if(sel&&t.polys.length){
@@ -177,7 +181,7 @@ function draw(fit){
     L.polyline(pts,{color:'#ff6f59',weight:3,dashArray:'6 6'}).addTo(layer);
     pts.forEach((v,j)=>L.marker(v,{icon:L.divIcon({className:'vx'+(j?'':' first'),iconSize:[16,16]})}).addTo(layer).on('click',e=>{L.DomEvent.stop(e);if(!j)fecha()}));
   }
-  if(fit){const t=cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[Math.min(150,map.getSize().x/3),50],maxZoom:19});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
+  if(fit){const t=vista==='t'&&cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[Math.min(150,map.getSize().x/3),50],maxZoom:19});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40]})}
 }
 
 function render(){
@@ -186,14 +190,19 @@ function render(){
   const nArt=db.terrenos.reduce((a,t)=>a+t.artigos.length,0);
   const lista=db.terrenos.filter(t=>!q||JSON.stringify(t).toLowerCase().includes(q.toLowerCase()));
   const t=cur();
+  if(vista==='t'&&t){
+    s.innerHTML=`${ver?'':`<div class="row" style="margin-top:0"><button id="bVolt">← Todos os terrenos</button>${db.terrenos.length>1?`<select id="selT" aria-label="Escolher terreno" style="flex:1;width:auto">${db.terrenos.map(x=>`<option value="${esc(x.id)}"${x.id===selId?' selected':''}>${esc(x.nome)}</option>`).join('')}</select>`:''}</div>`}
+    <div id="det">${ficha(t)}</div>`;
+    if(!ver){$('bVolt').onclick=()=>history.back();if($('selT'))$('selT').onchange=e=>{selId=e.target.value;aplicar()}}
+    bindFicha(t);return;
+  }
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
-  <div id="lst">${lista.map(x=>`<button class="item${x.id===selId?' sel':''}" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
-  <div id="det">${t?(editing?form(t):ficha(t)):''}</div>`;
+  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
+`;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
-  s.querySelectorAll('.item').forEach(b=>b.onclick=()=>{if(editing)return toast('Termine a edição primeiro.');selId=b.dataset.id;render();draw(true)});
-  t&&(editing?bindForm(t):bindFicha(t));
+  s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
 }
 
 function ficha(t){
@@ -348,8 +357,8 @@ let tt;function toast(m){const e=$('toast');e.textContent=m;e.style.display='blo
 
 if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
 addEventListener('hashchange',()=>location.reload());
-render();draw(true);
-if(!ver)carregar().then(()=>{render();draw(true)});
+aplicar();
+if(!ver)carregar().then(aplicar);
 }
 </script>
 </body>
