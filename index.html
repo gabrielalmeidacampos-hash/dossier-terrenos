@@ -119,6 +119,7 @@ const save=()=>{};
 let selId=db.terrenos[0]?.id||null, editing=false, q='', vista=ver?'t':'l';
 function aplicar(){document.body.classList.toggle('vl',vista==='l');render();map.invalidateSize();draw(true);scrollTo(0,0);$('side').scrollTop=0}
 function abrir(id){selId=id;if(vista!=='t')history.pushState({t:1},'');vista='t';aplicar()}
+let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!pr){map.invalidateSize();if(vista==='l')draw(true)}},300)});
 addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
 const cur=()=>db.terrenos.find(t=>t.id===selId);
 
