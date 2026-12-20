@@ -38,22 +38,28 @@ if(location.hash.startsWith('#v=')){try{ver=limpa(b64d(location.hash.slice(3)))}
 if(ver){db={terrenos:[ver]};document.body.classList.add('ver')}
 if(!db)db={terrenos:[]};
 let msg='A carregar os terrenos…';
-const KK='dossierTerrenos.chave';
-if(location.hash.startsWith('#k=')){try{localStorage.setItem(KK,location.hash.slice(3))}catch(e){}history.replaceState(null,'',location.pathname)}
+// A chave do dossier só está na memória (chaveMem) depois do PIN ou da impressão digital: ver "segurança", mais abaixo.
+const KK='dossierTerrenos.chave'; // versão anterior: chave guardada sem PIN (só serve para passar a PIN)
+let LINK=null; // link-chave aberto agora: #p= (chave cifrada com uma palavra-passe) ou #k= (chave às claras, links antigos)
+if(/^#[kp]=/.test(location.hash)){LINK={t:location.hash[1],s:location.hash.slice(3)};history.replaceState(null,'',location.pathname)}
 const bin=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-async function carregar(){
-  let k=null;try{k=localStorage.getItem(KK)}catch(e){}
-  if(!k){msg='Este dossier é privado. Abra uma vez neste dispositivo o link-chave que recebeu; depois os terrenos aparecem sempre.';return}
-  try{
-    let f,copia=false;
-    try{const r=await fetch('dados.enc',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);f=await r.json();copia=!!r.headers.get('x-copia-guardada')}
-    catch(e){msg=navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Recarregue a página daqui a pouco.';return}
-    const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
-    const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(f.iv)},key,bin(f.ct))));
-    db={terrenos:d.terrenos||[]};fotosK=(d.fotos&&Array.isArray(d.fotos.chaves)?d.fotos.chaves:[]).filter(c=>c&&/^[\w-]{1,20}$/.test(c.id)&&/^[A-Za-z0-9_-]{43}$/.test(c.k));msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;aplicaAtual();
-    if(copia||navigator.onLine===false)toast('Sem rede: está a ver a última versão guardada neste dispositivo.',6000);
-  }catch(e){msg='Não foi possível abrir os dados. A chave deste dispositivo pode estar errada: abra de novo o link-chave.'}
-}
+let chaveMem=null,envP=null,faltaD=false; // faltaD: não foi possível descarregar o dossier (sem rede)
+// dados.enc descarrega-se enquanto a pessoa escreve o PIN; a chave só fica confirmada se o conseguir decifrar
+const baixar=()=>envP||(envP=(async()=>{try{const r=await fetch('dados.enc',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);
+  const f=await r.json();if(!f||typeof f.iv!=='string'||typeof f.ct!=='string')throw new Error('formato');return {f,copia:!!r.headers.get('x-copia-guardada')}}catch(e){return {erro:'rede'}}})());
+async function provaChave(k){let e=await baixar();envP=null;if(e.erro){e=await baixar();envP=null}if(e.erro)return e; // falhou antes (enquanto se escrevia o PIN)? tenta mais uma vez
+  try{const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
+    return {d:JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(e.f.iv)},key,bin(e.f.ct)))),copia:e.copia}}
+  catch(x){return {erro:'chave'}}}
+const msgRede=()=>navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Tente de novo daqui a pouco.';
+function usaD(x){const d=x.d;db={terrenos:Array.isArray(d.terrenos)?d.terrenos:[]};fotosK=(d.fotos&&Array.isArray(d.fotos.chaves)?d.fotos.chaves:[]).filter(c=>c&&/^[\w-]{1,20}$/.test(c.id)&&/^[A-Za-z0-9_-]{43}$/.test(c.k));
+  msg='Ainda não há terrenos.';if(!db.terrenos.some(t=>t.id===selId))selId=db.terrenos[0]?.id||null;aplicaAtual();
+  if(x.copia||navigator.onLine===false)toast('Sem rede: está a ver a última versão guardada neste dispositivo.',6000)}
+async function carregar(){ // volta a descarregar o dossier (verificar atualizações, ou quando volta a rede)
+  if(!chaveMem)return false;const x=await provaChave(chaveMem);
+  if(x.erro){faltaD=x.erro==='rede';msg=faltaD?msgRede():'A chave deste aparelho já não abre o dossier: abra o link-chave novo.';return false}
+  faltaD=false;usaD(x);return true}
+async function deNovo(){if(await carregar()){aplicar();fotosCarregar()}else render()}
 
 let selId=db.terrenos[0]?.id||null, q='', vista=ver?'t':'l';
 function aplicar(){document.body.classList.toggle('vl',vista==='l');render();map.invalidateSize();draw(true);scrollTo(0,0);$('side').scrollTop=0}
@@ -189,15 +195,17 @@ function render(){
   }
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
-  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">Quadro-resumo e Excel</button><button id="bAtz" type="button">Verificar atualizações</button></div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
+  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">Quadro-resumo e Excel</button><button id="bAtz" type="button">Verificar atualizações</button>${chaveMem?'<button id="bSeg" type="button">Segurança</button>':''}</div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
   <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">Onde estou</button></div>
-  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
+  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}</div>
 `;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
   if($('bQuadro'))$('bQuadro').onclick=abreQ;
   if($('bAtz'))$('bAtz').onclick=abreAtz;
+  if($('bSeg'))$('bSeg').onclick=abreSeg;
+  if($('bDeNovo'))$('bDeNovo').onclick=e=>{e.target.disabled=true;e.target.textContent='A descarregar…';deNovo()};
   s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
   $('bMapa').onclick=()=>{document.body.classList.toggle('vm');if(!document.body.classList.contains('vm'))gpsDesliga();render();map.invalidateSize();draw(true)};
   $('bGps').onclick=()=>{if(!document.body.classList.contains('vm')){document.body.classList.add('vm');render();map.invalidateSize();draw(true)}gpsLiga()};
@@ -233,7 +241,7 @@ function ficha(t){
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.${fotosDe(t).length?' As fotografias vão cifradas: o link leva só as chaves das fotos deste terreno.':''}${fFila.some(x=>x.op==='add'&&x.rec.t===t.id)?' As fotos ainda por enviar não vão no link.':''}</p>
    <p style="margin:8px 0 2px;font-weight:600">O que incluir</p><p class="hint" style="margin:0 0 4px">Vale para o PDF e para o link (no link o mapa aparece sempre). O valor indicativo nunca vai.</p>
-   <div class="opc">${OPC.filter(([k])=>temOpc(t,k)).map(([k,n])=>`<label><input type="checkbox" data-o="${k}" ${offG().includes(k)?'':'checked'}> ${n}</label>`).join('')}</div>
+   <div class="opc">${OPC.filter(([k])=>temOpc(t,k)||k==='fotos'&&fotosK.length).map(([k,n])=>`<label${temOpc(t,k)?'':' hidden'}><input type="checkbox" data-o="${k}" ${offG().includes(k)?'':'checked'}> ${n}</label>`).join('')}</div>
    <div class="row" style="margin:2px 0 0"><button id="shTodos" type="button">Marcar tudo</button><button id="shMin" type="button">Só o essencial</button></div>
    <input id="shLink" readonly style="margin-top:8px;font-size:13px" aria-label="Link de partilha">
    <div class="row"><button class="pri" id="shCopy">Copiar link</button><a class="btn" id="shWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a><button id="shPdf">Ficha em PDF</button></div>
@@ -539,7 +547,9 @@ const bupiMudou=(v,n)=>!v!==!n||(v&&n&&(String(v.proc)!==String(n.proc)||Math.ab
 
 // ---- verificar atualizações (só para o dono): o que mudou fica guardado neste aparelho, por cima do dossier ----
 const KA='dossierTerrenos.atual';
-const atualG=()=>{try{return JSON.parse(localStorage.getItem(KA))||{}}catch(e){return {}}};
+let atualMem={}; // fica guardado cifrado com a chave do dossier (lido ao desbloquear, em segredos())
+const atualG=()=>atualMem;
+function atualPor(g){atualMem=g;if(chaveMem)selaJ(chaveMem,g).then(e=>{try{localStorage.setItem(KA,JSON.stringify(e))}catch(x){}}).catch(()=>{})}
 const dataPT=d=>{const x=new Date(d);return `${String(x.getDate()).padStart(2,'0')}-${String(x.getMonth()+1).padStart(2,'0')}-${x.getFullYear()}`};
 const plT=(n,a,b)=>n+' '+(n===1?a:b);
 const bupiBase=v=>v?v.proc+':'+Math.round(ringArea(v.anel)):'-';
@@ -578,7 +588,7 @@ async function verificar(){if(atzCorre)return;atzCorre=true;const P=h=>{const e=
       if(r.pdm)g.pdm[t.id]={txt:r.pdm.txt,sig:r.pdm.sig,base:t._m.sig};
       for(const x of r.bupi)if(x.w)(g.bupi[t.id]=g.bupi[t.id]||{})[x.k]={v:x.w,base:bupiBase(t._m.b[x.k])};
       if(r.ok)g.ok[t.id]=g.quando}
-    try{localStorage.setItem(KA,JSON.stringify(g))}catch(e){}
+    atualPor(g);
     aplicaAtual();
     map.eachLayer(l=>{if(l.redraw)l.redraw()}); // as cópias guardadas dos mapas ficam: servem para usar sem rede (sw.js vai sempre primeiro ao servidor)
     const pm=res.filter(r=>r.pdm&&!r.pdm.igual),bm=res.flatMap(r=>r.bupi.map(x=>({...x,t:r.t}))),falhas=res.filter(r=>!r.ok);
@@ -608,8 +618,9 @@ const FRAW=`https://raw.githubusercontent.com/${DONO}/dossier-fotos/main/`,FAPI=
 const KG='dossierTerrenos.gh',KI='dossierTerrenos.fotosI';
 const FTN={marco:'Marco do terreno',drone:'Foto de drone',outra:'Outra fotografia'};
 const CAM='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-let fotosK=[],fIdx={v:1,rev:0,fotos:[]},fFila=[],fEnvia=false,fErro='';
-const ghT=()=>{try{return localStorage.getItem(KG)||''}catch(e){return ''}};
+let fotosK=[],fIdx={v:1,rev:0,fotos:[]},fFila=[],fEnvia=false,fErro='',ghMem='';
+const ghT=()=>ghMem; // a chave do GitHub fica guardada cifrada com a chave do dossier (ver segredos())
+async function ghGuarda(tk){ghMem=tk;if(!chaveMem)throw new Error('bloqueada');localStorage.setItem(KG,JSON.stringify(await selaJ(chaveMem,{t:tk})))}
 const b64u=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const b64B=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([b]))});
 const hexA=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -624,8 +635,18 @@ async function idxDecifra(s){const e=JSON.parse(s),c=fotosK.find(x=>x.id===e.kid
 // fila deste aparelho: fotos novas (já cifradas), alterações e apagamentos ainda por enviar
 const fDB=()=>new Promise((ok,no)=>{const q=indexedDB.open('dossierFotos',1);q.onupgradeneeded=()=>q.result.createObjectStore('fila',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 async function filaOp(modo,f){const b=await fDB();return new Promise((ok,no)=>{const tx=b.transaction('fila',modo);let r;const q=f(tx.objectStore('fila'));if(q)q.onsuccess=()=>{r=q.result};tx.oncomplete=()=>{b.close();ok(r)};tx.onerror=tx.onabort=()=>{b.close();no(tx.error)}})}
-const filaLer=()=>filaOp('readonly',s=>s.getAll()).then(l=>l||[]).catch(()=>[]);
-const filaPor=x=>filaOp('readwrite',s=>s.put(x));
+// na fila, os dados de cada foto (a chave dela, a posição, a legenda) ficam cifrados com a chave das fotos
+async function filaPor(x){const c=fotosK[0];if(!c)return filaOp('readwrite',s=>s.put(x));
+  const {rec,campos,...r}=x,iv=crypto.getRandomValues(new Uint8Array(12));r.kid=c.id;r.iv=b64u(iv);
+  r.ct=b64u(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesK(c.k,['encrypt']),new TextEncoder().encode(JSON.stringify({rec,campos})))));
+  return filaOp('readwrite',s=>s.put(r))}
+async function filaLer(){const l=await filaOp('readonly',s=>s.getAll()).then(l=>l||[]).catch(()=>[]),o=[];
+  for(const x of l){
+    if(!x.ct){o.push(x);if(fotosK[0]&&(x.rec||x.campos))await filaPor(x).catch(()=>{});continue} // da versão anterior: passa a ficar cifrada
+    const c=fotosK.find(k=>k.id===x.kid);if(!c)continue;
+    try{const p=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(x.iv)},await aesK(c.k,['decrypt']),bin(x.ct)))),{kid,iv,ct,...r}=x;
+      if(p.rec)r.rec=p.rec;if(p.campos)r.campos=p.campos;o.push(r)}catch(e){}}
+  return o}
 const filaTira=id=>filaOp('readwrite',s=>s.delete(id));
 const vN=v=>{const m=/^(?:([A-Z])-)?P(\d+)$/.exec(v||'');return m?(m[1]?m[1].charCodeAt(0)-64:0)*1e4+ +m[2]:1e9};
 const ORD={drone:0,marco:1,outra:2};
@@ -667,7 +688,9 @@ async function fotosCarregar(){
   const o=rem&&(!loc||rem.rev>=loc.rev)?rem:loc;
   if(o){fIdx=o;if(o===rem&&env)try{localStorage.setItem(KI,env)}catch(e){}}
   fRefaz();fotosEnviar()}
-function fRefaz(){if(pr)return;const t=vista==='t'&&cur();if(t&&$('fSec')){$('fSec').innerHTML=fotosH(t);bindFotos(t)}draw()}
+function fRefaz(){if(pr)return;const t=vista==='t'&&cur();if(t&&$('fSec')){$('fSec').innerHTML=fotosH(t);bindFotos(t);
+  const o=document.querySelector('#cShare [data-o="fotos"]');if(o)o.parentNode.hidden=!fotosDe(t).length} // as fotos podem chegar depois de a ficha abrir
+  draw()}
 function fEstado(t){const nt=fFila.filter(x=>x.op==='add'&&x.rec.t===t.id).length,na=fFila.filter(x=>x.op==='add').length;
   if(!ghT())return `${nt?plT(nt,'foto guardada','fotos guardadas')+' só neste aparelho. ':''}Para as fotos ficarem no dossier e aparecerem nos outros telemóveis com a chave, ligue a app ao GitHub (faz-se uma vez). <button type="button" class="lnk" id="bGh">Ligar ao GitHub</button>`;
   if(fEnvia)return 'A enviar as fotos para o dossier…';
@@ -854,7 +877,7 @@ async function ghLigar(tk){const J=(u,o={})=>fetch(u,{cache:'no-store',method:o.
   r=ref.status===409||ref.status===404?await J(FAPI+'/contents/README.md',{method:'PUT',body:{message:'Início',content:await b64B(new TextEncoder().encode(LEIAME))}}):await J(FAPI+'/git/blobs',{method:'POST',body:{content:'teste',encoding:'utf-8'}});
   if(r.status===403||r.status===404)return 'A chave não tem permissão para guardar fotos no dossier-fotos. No passo 2, confirme que escolheu esse repositório em "Only select repositories" e que "Contents" está em "Read and write".';
   if(!r.ok)return `O GitHub não respondeu como esperado (${r.status}). Tente de novo daqui a pouco.`;
-  try{localStorage.setItem(KG,tk)}catch(e){return 'Não foi possível guardar a chave neste aparelho.'}
+  try{await ghGuarda(tk)}catch(e){ghMem='';return 'Não foi possível guardar a chave neste aparelho.'}
   return ''}
 function abreGh(){const q=$('quadro'),lig=!!ghT();
   q.innerHTML=`<div class="qtop"><h2>Guardar as fotos no GitHub</h2><button id="qFecha" type="button">Fechar</button></div>
@@ -865,7 +888,7 @@ function abreGh(){const q=$('quadro'),lig=!!ghT();
   <li><span>3. Cole aqui a chave e carregue em Ligar:</span><input id="ghTk" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="Chave de acesso do GitHub"><div class="row"><button class="pri" type="button" id="ghOk">Ligar</button></div><p class="hint" id="ghR" role="status"></p></li></ol>`}
   <p class="hint">A chave de acesso fica só neste aparelho e só dá para o repositório das fotos: não mexe na app nem noutros repositórios. Não a envie a ninguém. Pode apagá-la quando quiser no GitHub, em Settings › Developer settings › Personal access tokens.</p>`;
   abreOv(q);
-  if($('ghSai'))$('ghSai').onclick=()=>{try{localStorage.removeItem(KG)}catch(e){}history.back();fRefaz();toast('Este aparelho deixou de enviar fotos.')};
+  if($('ghSai'))$('ghSai').onclick=()=>{ghMem='';try{localStorage.removeItem(KG)}catch(e){}history.back();fRefaz();toast('Este aparelho deixou de enviar fotos.')};
   if($('ghOk'))$('ghOk').onclick=async()=>{const tk=$('ghTk').value.trim(),R=$('ghR'),b=$('ghOk');
     if(!/^(github_pat_|ghp_)\w{20,}$/.test(tk)){R.textContent='Cole a chave inteira, que começa por github_pat_.';return}
     b.disabled=true;R.textContent='A confirmar a chave…';
@@ -927,9 +950,224 @@ function xlsx(){const Q=linhasQ(),X=s=>String(s??'').replace(/[\u0000-\u0008\u00
 function $(i){return document.getElementById(i)}
 let tt;function toast(m,ms=3500){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',ms)}
 
+// ---- segurança: PIN (ou impressão digital) ao abrir e link-chave com palavra-passe ----
+// A chave do dossier não fica guardada às claras neste aparelho: fica cifrada com o PIN (PBKDF2) e, se a pessoa
+// quiser, também com a impressão digital (passkey com a extensão PRF: o segredo só sai do telemóvel depois da
+// impressão digital). A chave do GitHub e as atualizações verificadas ficam cifradas com a chave do dossier; a fila
+// das fotos, com a chave das fotos. O link-chave (#p=) leva a chave cifrada com uma palavra-passe que se diz à parte:
+// o link sozinho não abre nada. 10 PINs errados seguidos: este aparelho esquece a chave (abre-se de novo o link).
+// A app bloqueia-se sozinha quando fica 5 minutos fora do ecrã.
+const KC='dossierTerrenos.cofre',KB='dossierTerrenos.cofreBio',KE='dossierTerrenos.pinErros',KL='dossierTerrenos.link';
+const IT_PIN=150000,IT_LINK=600000,MAX_ERR=10,BLOQ_MS=5*60e3;
+const tE=s=>new TextEncoder().encode(s);
+const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsP=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}},lsT=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const ssG=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},ssP=(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}},ssT=k=>{try{sessionStorage.removeItem(k)}catch(e){}};
+async function pbk(pw,s,it){const b=await crypto.subtle.importKey('raw',tE(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:s,iterations:it},b,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function sela(key,u){const iv=crypto.getRandomValues(new Uint8Array(12));return {iv:b64u(iv),ct:b64u(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,u)))}}
+const abre=async(key,e)=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(e.iv)},key,bin(e.ct)));
+const selaJ=async(k,o)=>({v:1,...await sela(await aesK(k,['encrypt']),tE(JSON.stringify(o)))});
+const abreJ=async(k,e)=>JSON.parse(new TextDecoder().decode(await abre(await aesK(k,['decrypt']),e)));
+// cofre do PIN
+const cofreG=()=>{try{const c=JSON.parse(lsG(KC));if(c&&c.v===1&&c.s&&c.iv&&c.ct)return c}catch(e){}return null};
+async function cofrePor(k,pin){const s=crypto.getRandomValues(new Uint8Array(16));
+  if(!lsP(KC,JSON.stringify({v:1,n:pin.length,s:b64u(s),i:IT_PIN,...await sela(await pbk('pin:'+pin,s,IT_PIN),bin(k))})))throw new Error('guardar');lsT(KE)}
+async function cofreAbre(pin){const c=cofreG();if(!c)return null;
+  try{return b64u(await abre(await pbk('pin:'+pin,bin(c.s),Math.min(Math.max(+c.i||IT_PIN,1e4),5e6)),c))}catch(e){return null}}
+function pinFraco(p){if(!/^\d{4,8}$/.test(p))return 'O PIN tem de ter 4 a 8 algarismos.';
+  const d=[...p].map(Number),s=d.slice(1).map((x,i)=>x-d[i]);
+  return s.every(x=>x===0)||s.every(x=>x===1)||s.every(x=>x===-1)?'Esse PIN é fácil de adivinhar (algarismos todos iguais ou seguidos). Escolha outro.':''}
+function pinErrado(){const n=(+lsG(KE)||0)+1;lsP(KE,String(n));
+  if(n>=MAX_ERR){lsT(KC);bioTira();lsT(KE);return ''} // o resto fica: está cifrado com a chave do dossier, que volta com o link
+  return 'PIN errado.'+(n>=5?` Restam ${plT(MAX_ERR-n,'tentativa','tentativas')}; depois, este aparelho esquece a chave e terá de abrir de novo o link-chave.`:'')}
+const MSG_10='Errou o PIN 10 vezes seguidas: por segurança, este aparelho esqueceu a chave do dossier. Para voltar a entrar, abra de novo o link-chave e escreva a palavra-passe.';
+// impressão digital: passkey deste aparelho; o segredo dela (PRF) decifra a chave do dossier
+const bioG=()=>{try{const c=JSON.parse(lsG(KB));if(c&&c.v===1&&c.id&&c.s&&c.iv&&c.ct)return c}catch(e){}return null};
+let bioOk=null;
+async function bioPode(){if(bioOk!==null)return bioOk;bioOk=false;
+  try{if(window.PublicKeyCredential&&window.isSecureContext&&navigator.credentials){
+    const c=PublicKeyCredential.getClientCapabilities?await PublicKeyCredential.getClientCapabilities():{};
+    bioOk=c['extension:prf']!==false&&!!(c.userVerifyingPlatformAuthenticator??await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}}catch(e){}
+  return bioOk}
+const erroPrf=()=>{const e=new Error('prf');e.name='PrfError';return e};
+async function prfK(out){const b=await crypto.subtle.importKey('raw',out,'HKDF',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:tE('dossier-terrenos: cofre')},b,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function bioPrf(id,s){const a=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rpId:location.hostname,allowCredentials:[{type:'public-key',id:bin(id)}],userVerification:'required',timeout:120000,extensions:{prf:{eval:{first:s}}}}});
+  const r=a&&(a.getClientExtensionResults().prf||{}).results;if(!r||!r.first)throw erroPrf();return r.first}
+async function bioLiga(k){const s=crypto.getRandomValues(new Uint8Array(32));
+  const cr=await navigator.credentials.create({publicKey:{rp:{id:location.hostname,name:'Dossier de Terrenos'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'Dossier de Terrenos',displayName:'Dossier de Terrenos'},
+    challenge:crypto.getRandomValues(new Uint8Array(32)),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:120000,extensions:{prf:{eval:{first:s}}}}});
+  const id=b64u(new Uint8Array(cr.rawId)),ex=cr.getClientExtensionResults().prf||{};let out=ex.results&&ex.results.first;
+  try{if(!out){if(ex.enabled===false)throw erroPrf();out=await bioPrf(id,s)}
+    if(!lsP(KB,JSON.stringify({v:1,id,s:b64u(s),...await sela(await prfK(out),bin(k))})))throw new Error('guardar')}
+  catch(e){sinalTira(id);throw e}}
+const sinalTira=id=>{try{if(PublicKeyCredential.signalUnknownCredential)PublicKeyCredential.signalUnknownCredential({rpId:location.hostname,credentialId:id}).catch(()=>{})}catch(e){}}; // a passkey sai também do gestor de palavras-passe
+function bioTira(){const c=bioG();lsT(KB);if(c)sinalTira(c.id)}
+async function bioAbre(){const c=bioG();if(!c)return null;const out=await bioPrf(c.id,bin(c.s));try{return b64u(await abre(await prfK(out),c))}catch(e){return null}}
+const bioMsg=e=>e&&e.name==='PrfError'?'Este telemóvel não deixa usar a impressão digital nesta app. Use o PIN.':e&&e.name==='NotAllowedError'?'Cancelado. Pode tentar de novo ou continuar só com o PIN.':'Não foi possível ligar a impressão digital. Use o PIN.';
+// link-chave com palavra-passe: #p= + [versão 1 | sal 16 | iv 12 | chave cifrada 32+16]; a palavra-passe não vai no link
+const PW_ABC='abcdefghjkmnpqrstuvwxyz23456789'; // sem i, l, o, 0 e 1, que se confundem
+function pwNova(){let s='';while(s.length<12)for(const x of crypto.getRandomValues(new Uint8Array(24)))if(x<248&&s.length<12)s+=PW_ABC[x%31];return s.match(/.{4}/g).join('-')}
+const pwNorm=p=>String(p).normalize('NFKC').toLowerCase().replace(/[\s\-_.·]/g,'');
+async function linkNovo(k,pw){const s=crypto.getRandomValues(new Uint8Array(16)),e=await sela(await pbk('dossier:'+pwNorm(pw),s,IT_LINK),bin(k)),iv=bin(e.iv),ct=bin(e.ct),u=new Uint8Array(29+ct.length);
+  u[0]=1;u.set(s,1);u.set(iv,17);u.set(ct,29);return location.origin+location.pathname+'#p='+b64u(u)}
+const linkOk=s=>/^[A-Za-z0-9_-]{103}$/.test(s||'')&&bin(s)[0]===1;
+async function linkAbre(s,pw){const u=bin(s);
+  try{return b64u(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(17,29)},await pbk('dossier:'+pwNorm(pw),u.subarray(1,17),IT_LINK),u.subarray(29))))}catch(e){return null}}
+// chave do GitHub e atualizações verificadas: cifradas com a chave do dossier
+async function segredos(k){let s=lsG(KG);ghMem='';
+  if(s&&s[0]!=='{'){ghMem=s;await ghGuarda(s).catch(()=>{})} // versão anterior: estava às claras
+  else if(s)try{ghMem=S_((await abreJ(k,JSON.parse(s))).t)}catch(e){lsT(KG)} // cifrada com outra chave (a chave do dossier mudou)
+  s=lsG(KA);atualMem={};
+  if(s)try{const o=JSON.parse(s);if(o&&o.iv&&o.ct)atualMem=await abreJ(k,o)||{};else{atualMem=o||{};atualPor(atualMem)}}catch(e){atualMem={};lsT(KA)}}
+// ecrã de entrada (por cima de tudo; o que está por baixo fica inerte)
+const CAD='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const PININ=(id,l)=>`<label for="${id}">${l}</label><input id="${id}" class="pin" inputmode="numeric" maxlength="8" autocomplete="off" autocorrect="off" spellcheck="false">`;
+const digitos=c=>c.querySelectorAll('input.pin').forEach(i=>i.addEventListener('input',()=>{const v=i.value.replace(/\D/g,'');if(v!==i.value)i.value=v}));
+function cofreUI(modo,h){const c=$('cofre');c.dataset.modo=modo;c.innerHTML=`<div class="cx" role="dialog" aria-modal="true" aria-labelledby="cT">${h}</div>`;
+  if(c.hidden){c.hidden=false;document.body.classList.add('bloq');for(const e of document.body.children)if(e!==c)e.inert=true}
+  digitos(c);const i=c.querySelector('input');if(i)setTimeout(()=>i.focus(),60);return c}
+function cofreFecha(){const c=$('cofre');c.hidden=true;c.innerHTML='';c.dataset.modo='';document.body.classList.remove('bloq');for(const e of document.body.children)e.inert=false}
+const cR=(m,erro)=>{const r=$('cR');if(r){r.textContent=m;r.classList.toggle('err',!!erro)}};
+const titC=t=>`<div class="ctop">${CAD}<h2 id="cT">${t}</h2></div>`;
+let aberta=false,escondidaEm=0; // aberta: os terrenos já foram abertos nesta visita
+function entrar(){let L=LINK;LINK=null;const s=ssG(KL);if(!L&&s)L={t:'p',s};
+  if(L&&L.t==='p')return ecraLink(L.s);
+  if(L&&L.t==='k')return ecraChave(L.s,false);
+  if(cofreG())return ecraPin(false);
+  const kk=lsG(KK);if(kk)return ecraChave(kk,true); // aparelho da versão anterior (sem PIN): passa a PIN
+  ecraSem('')}
+function ecraSem(m){ssT(KL);const c=cofreG();
+  cofreUI('sem',`${titC('Dossier de Terrenos')}${m?`<p class="err">${esc(m)}</p>`:''}
+  <p>Este dossier é privado. Para ver os terrenos neste aparelho, abra o link-chave que recebeu e escreva a palavra-passe, que vem à parte (não está no link).</p>
+  ${c?'<div class="row"><button type="button" id="cPinV">Entrar com o PIN deste aparelho</button></div>':''}`);
+  if(c)$('cPinV').onclick=()=>ecraPin(false)}
+function ecraLink(s){
+  if(!linkOk(s))return ecraSem('Este link-chave está incompleto. Abra-o de novo a partir da mensagem que recebeu (o link inteiro).');
+  ssP(KL,s);baixar(); // o dossier vai descarregando enquanto a pessoa escreve
+  cofreUI('link',`${titC('Abrir o dossier')}
+  <p>Escreva a palavra-passe que recebeu à parte (não vem no link).</p>
+  <input id="cPw" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx" aria-label="Palavra-passe">
+  <div class="row"><button class="pri" type="button" id="cOk">Abrir</button></div><p class="hint" id="cR" role="status"></p>
+  ${cofreG()?'<button type="button" class="lnk" id="cPinV">Este aparelho já tem PIN: entrar com o PIN</button>':''}`);
+  if($('cPinV'))$('cPinV').onclick=()=>{ssT(KL);ecraPin(false)};
+  const vai=async()=>{const pw=$('cPw').value;if(pwNorm(pw).length<4)return cR('Escreva a palavra-passe.',1);
+    $('cOk').disabled=true;cR('A confirmar a palavra-passe…');const k=await linkAbre(s,pw);
+    if(!k){$('cOk').disabled=false;return cR('Palavra-passe errada. Confirme-a com quem lhe enviou o link.',1)}
+    confirmaChave(k,false)};
+  $('cOk').onclick=vai;$('cPw').onkeydown=e=>{if(e.key==='Enter')vai()}}
+function ecraChave(k,antiga){
+  if(!/^[A-Za-z0-9_-]{43}$/.test(k||'')){if(antiga){lsT(KK);return ecraSem('')}return ecraSem('Este link-chave está incompleto. Abra-o de novo a partir da mensagem que recebeu (o link inteiro).')}
+  cofreUI('abrir',`${titC('Dossier de Terrenos')}<p class="hint" id="cR" role="status"></p>`);confirmaChave(k,antiga)}
+async function confirmaChave(k,antiga){cR('A abrir o dossier…');const x=await provaChave(k);
+  if(x.erro==='rede'){cofreUI('rede',`${titC('Sem ligação')}<p>${esc(msgRede())}</p><div class="row"><button class="pri" type="button" id="cOk">Tentar de novo</button></div><p class="hint" id="cR" role="status"></p>`);
+    $('cOk').onclick=()=>{$('cOk').disabled=true;confirmaChave(k,antiga)};return}
+  if(x.erro){if(antiga)lsT(KK);return ecraSem(antiga?'A chave do dossier mudou. Para continuar a ver os terrenos, abra o link-chave novo que recebeu.':'Este link-chave já não abre o dossier: a chave mudou. Peça um link novo.')}
+  ecraCriaPin(k,x,antiga)}
+function ecraCriaPin(k,x,antiga){
+  cofreUI('cria',`${titC('Crie um PIN')}
+  <p>${antiga?'Agora a app pede um PIN ao abrir, para ninguém ver os terrenos se pegar no seu telemóvel. ':''}Vai escrevê-lo sempre que abrir a app neste aparelho. Use 4 a 8 algarismos.</p>
+  ${PININ('cP1','PIN novo')}${PININ('cP2','Repita o PIN')}
+  <div class="row"><button class="pri" type="button" id="cOk">Guardar o PIN</button></div><p class="hint" id="cR" role="status"></p>`);
+  const vai=async()=>{const a=$('cP1').value,b=$('cP2').value,f=pinFraco(a);
+    if(f)return cR(f,1);if(a!==b){$('cP2').value='';$('cP2').focus();return cR('Os dois PIN não são iguais. Repita o PIN.',1)}
+    $('cOk').disabled=true;cR('A guardar…');
+    try{await cofrePor(k,a)}catch(e){$('cOk').disabled=false;return cR('Não foi possível guardar neste aparelho (o navegador pode estar em modo privado).',1)}
+    bioTira();lsT(KK);ssT(KL);
+    if(await bioPode())ecraBio(k,x);else desbloqueia(k,x)};
+  $('cOk').onclick=vai;$('cP1').onkeydown=e=>{if(e.key==='Enter')$('cP2').focus()};$('cP2').onkeydown=e=>{if(e.key==='Enter')vai()}}
+function ecraBio(k,x){
+  cofreUI('bio',`${titC('Impressão digital')}
+  <p>Quer abrir a app também com a impressão digital? O PIN continua a servir.</p>
+  <p class="hint">O telemóvel vai pedir para criar uma chave de acesso (passkey) para esta app e confirmá-la com a impressão digital ou com o bloqueio do ecrã.</p>
+  <div class="row"><button class="pri" type="button" id="cSim">Sim, usar a impressão digital</button><button type="button" id="cNao">Agora não</button></div><p class="hint" id="cR" role="status"></p>`);
+  $('cNao').onclick=()=>desbloqueia(k,x);
+  $('cSim').onclick=async()=>{$('cSim').disabled=true;cR('Siga as indicações do telemóvel…');
+    try{await bioLiga(k);toast('Impressão digital ligada: da próxima vez pode abrir a app com ela.',5000);desbloqueia(k,x)}
+    catch(e){$('cSim').disabled=false;cR(bioMsg(e),1)}}}
+function ecraPin(bloq){const c=cofreG();if(!c)return ecraSem('');const bio=!!bioG();
+  if(!aberta)baixar();
+  cofreUI('pin',`${titC(bloq?'App bloqueada':'Dossier de Terrenos')}
+  <p>Escreva o PIN para abrir${bio?', ou use a impressão digital':''}.</p>
+  <input id="cP" class="pin" inputmode="numeric" maxlength="8" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="PIN">
+  <div class="row"><button class="pri" type="button" id="cOk">Entrar</button>${bio?'<button type="button" id="cBio">Impressão digital</button>':''}</div>
+  <p class="hint" id="cR" role="status"></p><button type="button" class="lnk" id="cEsq">Esqueci-me do PIN</button>`);
+  let ocup=false;
+  const vai=async()=>{if(ocup)return;const p=$('cP').value;if(!p)return cR('Escreva o PIN.',1);
+    ocup=true;$('cOk').disabled=true;cR('A confirmar…');const k=await cofreAbre(p);ocup=false;
+    if(!k){const m=pinErrado();if(!m){chaveMem=null;ghMem='';return ecraSem(MSG_10)}
+      $('cOk').disabled=false;$('cP').value='';$('cP').focus();return cR(m,1)}
+    lsT(KE);desbloqueia(k)};
+  $('cOk').onclick=vai;$('cP').onkeydown=e=>{if(e.key==='Enter')vai()};
+  $('cP').addEventListener('input',e=>{if(c.n&&e.target.value.length===c.n)vai()});
+  $('cEsq').onclick=()=>cR('Para criar um PIN novo, abra outra vez neste aparelho o link-chave que recebeu e escreva a palavra-passe. Se já não o tiver, peça um link novo.');
+  if(bio){const b=async()=>{cR('Toque no sensor de impressão digital…');
+      try{const k=await bioAbre();if(k){lsT(KE);desbloqueia(k)}else cR('A impressão digital deste aparelho já não abre o dossier. Use o PIN.',1)}
+      catch(e){cR(e&&e.name==='NotAllowedError'?'Escreva o PIN, ou toque em Impressão digital.':'Não foi possível usar a impressão digital. Use o PIN.',!(e&&e.name==='NotAllowedError'))}};
+    $('cBio').onclick=b;if(!document.hidden)b()}}
+async function desbloqueia(k,x){
+  if(aberta&&k===chaveMem){cofreFecha();escondidaEm=0;return} // depois do bloqueio: fica tudo como estava
+  cofreUI('abrir',`${titC('Dossier de Terrenos')}<p class="hint" id="cR" role="status">A abrir o dossier…</p>`);
+  chaveMem=k;await segredos(k);if(!x)x=await provaChave(k);
+  if(x.erro==='chave'){chaveMem=null;ghMem='';atualMem={};return ecraSem('A chave deste aparelho já não abre o dossier: a chave mudou. Abra o link-chave novo que recebeu.')}
+  cofreFecha();aberta=true;escondidaEm=0;$('bBloq').hidden=false;
+  if(x.erro){msg=msgRede();faltaD=true}else usaD(x);
+  aplicar();fotosCarregar()}
+function bloqueia(){if(!aberta||!cofreG()||$('cofre').dataset.modo==='pin')return;ecraPin(true)}
+document.addEventListener('visibilitychange',()=>{if(!aberta)return;if(document.hidden)escondidaEm=Date.now();else if(escondidaEm&&Date.now()-escondidaEm>=BLOQ_MS)bloqueia()});
+addEventListener('pageshow',e=>{if(e.persisted&&aberta&&escondidaEm&&Date.now()-escondidaEm>=BLOQ_MS)bloqueia()});
+addEventListener('online',()=>{if(aberta&&chaveMem&&faltaD)deNovo()});
+$('bBloq').onclick=()=>{if(!$('quadro').hidden)history.back();bloqueia()};
+// painel Segurança (na lista)
+function abreSeg(){const q=$('quadro'),bio=!!bioG();
+  q.innerHTML=`<div class="qtop"><h2>Segurança</h2><button id="qFecha" type="button">Fechar</button></div>
+  <p>A app pede o PIN${bio?' ou a impressão digital':''} ao abrir e bloqueia-se sozinha quando fica 5 minutos fora do ecrã. Neste aparelho, a chave do dossier só fica guardada cifrada com o PIN.</p>
+  <div class="sgl"><button type="button" id="sBloq">${CAD} Bloquear agora</button><button type="button" id="sPin">Mudar o PIN</button>
+  <button type="button" id="sBio" hidden>${bio?'Deixar de usar a impressão digital':'Usar a impressão digital'}</button>
+  <button type="button" id="sDar">Dar acesso a outra pessoa</button><button type="button" id="sEsq">Esquecer o dossier neste aparelho</button></div>
+  <div id="sF"></div>`;
+  abreOv(q);bioPode().then(p=>{if($('sBio'))$('sBio').hidden=!(p||bio)});
+  const F=h=>{const f=$('sF');f.innerHTML=h;digitos(f);const i=f.querySelector('input');if(i)i.focus();f.scrollIntoView({block:'nearest'})},sR=(m,e)=>{const r=$('sR');if(r){r.textContent=m;r.classList.toggle('err',!!e)}};
+  const pinOk=async p=>{const k=p&&await cofreAbre(p);if(k&&k===chaveMem){lsT(KE);return true}
+    const m=pinErrado();if(!m){history.back();chaveMem=null;ghMem='';ecraSem(MSG_10)}else sR(m,1);return false};
+  $('sBloq').onclick=()=>{history.back();bloqueia()};
+  $('sPin').onclick=()=>{F(`<h3>Mudar o PIN</h3>${PININ('sP0','PIN atual')}${PININ('sP1','PIN novo')}${PININ('sP2','Repita o PIN novo')}
+    <div class="row"><button class="pri" type="button" id="sOk">Guardar o PIN novo</button></div><p class="hint" id="sR" role="status"></p>`);
+    $('sOk').onclick=async()=>{const a=$('sP1').value,b=$('sP2').value,f=pinFraco(a);
+      if(f)return sR(f,1);if(a!==b)return sR('Os dois PIN novos não são iguais.',1);
+      $('sOk').disabled=true;sR('A confirmar…');const ok=await pinOk($('sP0').value);if(!ok){if($('sOk'))$('sOk').disabled=false;return}
+      try{await cofrePor(chaveMem,a)}catch(e){$('sOk').disabled=false;return sR('Não foi possível guardar neste aparelho.',1)}
+      history.back();toast('PIN mudado.')}};
+  $('sBio').onclick=async()=>{if(bioG()){bioTira();history.back();return toast('A impressão digital deixou de abrir a app neste aparelho.',4000)}
+    F('<p class="hint" id="sR" role="status">Siga as indicações do telemóvel…</p>');
+    try{await bioLiga(chaveMem);history.back();toast('Impressão digital ligada: da próxima vez pode abrir a app com ela.',5000)}catch(e){sR(bioMsg(e),1)}};
+  $('sDar').onclick=()=>{F(`<h3>Dar acesso a outra pessoa</h3>
+    <p>A app cria um link-chave e uma palavra-passe. A pessoa fica a ver o dossier todo (todos os terrenos, valores e notas) no telemóvel dela, com um PIN próprio.</p>
+    ${PININ('sP0','Confirme com o seu PIN')}<div class="row"><button class="pri" type="button" id="sOk">Criar o link</button></div><p class="hint" id="sR" role="status"></p>`);
+    $('sOk').onclick=async()=>{$('sOk').disabled=true;sR('A confirmar…');if(!await pinOk($('sP0').value)){if($('sOk'))$('sOk').disabled=false;return}
+      sR('A criar o link…');const pw=pwNova(),l=await linkNovo(chaveMem,pw);
+      F(`<h3>Dar acesso a outra pessoa</h3>
+      <p><b>1. Envie-lhe este link</b> (WhatsApp, SMS ou email):</p><textarea id="sL" readonly rows="3" aria-label="Link-chave">${esc(l)}</textarea>
+      <div class="row">${navigator.share?'<button type="button" class="pri" id="sSh">Enviar o link</button>':''}<button type="button" id="sCp">Copiar o link</button></div>
+      <p><b>2. Diga-lhe a palavra-passe à parte</b>, por telefone ou noutra mensagem (nunca junto com o link):</p><p class="pw" id="sPw">${esc(pw)}</p>
+      <p class="hint">Sem a palavra-passe o link não abre nada. A palavra-passe não fica guardada em lado nenhum: se a perder, crie outro link. Para tirar o acesso a alguém mais tarde, é preciso mudar a chave do dossier.</p>`);
+      if($('sSh'))$('sSh').onclick=()=>navigator.share({title:'Dossier de Terrenos',text:'Link do dossier de terrenos (a palavra-passe digo-te à parte):',url:l}).catch(()=>{});
+      $('sCp').onclick=async()=>{try{await navigator.clipboard.writeText(l)}catch(e){const t=$('sL');t.select();document.execCommand('copy')}toast('Link copiado.')}}};
+  $('sEsq').onclick=()=>{const n=fFila.filter(x=>x.op==='add').length;
+    F(`<h3>Esquecer o dossier neste aparelho</h3><p>Apaga deste aparelho a chave do dossier, o PIN${bioG()?', a impressão digital':''}${ghT()?', a ligação ao GitHub':''} e as cópias guardadas para usar sem rede.${n?` <b>Atenção: ${plT(n,'fotografia ainda não foi enviada e perde-se','fotografias ainda não foram enviadas e perdem-se')}.</b>`:''} Para voltar a ver os terrenos é preciso abrir de novo o link-chave e escrever a palavra-passe.</p>
+    <div class="row"><button type="button" class="pri" id="sOk">Apagar deste aparelho</button></div>`);
+    $('sOk').onclick=esqueceTudo}}
+async function esqueceTudo(){bioTira();
+  try{for(const k of Object.keys(localStorage))if(k.startsWith('dossierTerrenos.'))localStorage.removeItem(k)}catch(e){}
+  ssT(KL);
+  await new Promise(ok=>{try{const q=indexedDB.deleteDatabase('dossierFotos');q.onsuccess=q.onerror=q.onblocked=()=>ok()}catch(e){ok()}});
+  try{for(const n of await caches.keys())if(n.startsWith('dossier-'))await caches.delete(n)}catch(e){}
+  location.replace(location.pathname)}
+
 // ---- instalar no ecrã inicial e abrir sem rede (sw.js); só para o dono, não nos links de partilha ----
 let instE=null;
-const temChave=()=>{try{return !!localStorage.getItem(KK)}catch(e){return false}};
+const temChave=()=>!!chaveMem||!!cofreG();
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();if(ver||!temChave())return;instE=e;$('bInst').hidden=false});
 $('bInst').onclick=async()=>{if(!instE)return;const e=instE;instE=null;$('bInst').hidden=true;e.prompt();const r=await e.userChoice.catch(()=>null);if(r&&r.outcome==='accepted')toast('App instalada: abra-a pelo ícone "Terrenos" no ecrã inicial.',6000)};
 addEventListener('appinstalled',()=>{instE=null;$('bInst').hidden=true});
@@ -937,6 +1175,6 @@ if(!ver&&'serviceWorker' in navigator&&window.isSecureContext)navigator.serviceW
 if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
 addEventListener('hashchange',()=>location.reload());
 aplicar();
-if(!ver)carregar().then(aplicar).then(fotosCarregar);
+if(!ver)entrar();
 }
 

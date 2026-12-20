@@ -136,6 +136,22 @@ body.fv:not(.imprimir){overflow:hidden}
 #rel .fot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 8px}#rel .fot figure{margin:0;break-inside:avoid}#rel .fot .lg{grid-column:1/-1}
 #rel .fot img{display:block;width:100%;height:230px;object-fit:contain;background:#f4f5f2;border:1px solid #dfe3dc}#rel .kp{break-inside:avoid}#rel .fot .lg img{height:auto;max-height:420px}
 #rel .fot figcaption{font-size:11.5px;color:#5b6762;margin-top:2px}
+#cofre{position:fixed;inset:0;z-index:4000;background:var(--brand);display:flex;align-items:flex-start;justify-content:center;padding:max(7vh,16px) 16px 24px;overflow:auto}
+#cofre .cx{width:min(400px,100%);background:var(--bg);color:var(--ink);border-radius:14px;padding:18px 18px 16px;box-shadow:0 12px 40px #0006}
+#cofre .ctop{display:flex;align-items:center;gap:9px;margin-bottom:4px;color:var(--brand)}
+@media(prefers-color-scheme:dark){#cofre .ctop{color:var(--lime)}}
+#cofre h2{margin:0;font:700 21px/1.2 "Inter Tight",sans-serif}
+#cofre p{margin:8px 0}#cofre label{display:block;margin:12px 0 4px;font-weight:500}
+#cofre .row{margin-top:14px}#cofre .row button{flex:1 1 auto}#cofre button.lnk{margin-top:2px;text-align:left}
+#cofre #cPw{font:600 20px/1.3 ui-monospace,monospace;letter-spacing:.06em;text-align:center}
+input.pin{font-size:24px;letter-spacing:.45em;text-align:center;-webkit-text-security:disc;max-width:260px;display:block}
+#cofre input.pin{max-width:none}
+.err{color:#c0392b}@media(prefers-color-scheme:dark){.err{color:#ff8a7a}}
+body.bloq{overflow:hidden}
+#bBloq{padding:6px 9px;display:inline-flex;align-items:center}#bBloq[hidden]{display:none}
+.sgl{display:flex;flex-direction:column;gap:8px;margin:12px 0;max-width:440px}.sgl button{text-align:left;display:flex;align-items:center;gap:8px}
+#sF{max-width:560px}#sF h3{margin:18px 0 6px}#sF label{display:block;margin:10px 0 4px;font-weight:500}#sF textarea{font:13px/1.4 ui-monospace,monospace;resize:none}
+.pw{font:700 26px/1.2 ui-monospace,monospace;letter-spacing:.06em;background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;text-align:center;user-select:all;-webkit-user-select:all}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:2000}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#map{order:-1}aside{border-right:0;border-top:1px solid var(--line)}body.vl main{grid-template-rows:1fr}body.vl #map{display:none}body.vl.vm main{grid-template-rows:50vh 1fr}body.vl.vm #map{display:block}}
 .item{padding:14px 16px}.item strong{font-size:17px}
@@ -175,12 +191,13 @@ body.gps .mleg,body.medindo .mleg{display:none!important}
   <h1>Dossier de Terrenos</h1>
   <button id="bInst" hidden>Instalar app</button>
   <button id="bGeo">Exportar GeoJSON</button>
+  <button id="bBloq" hidden type="button" aria-label="Bloquear a app" title="Bloquear a app"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
 </header>
 <main>
   <aside id="side"></aside>
   <div id="map"></div>
 </main>
-<section id="quadro" hidden></section><section id="fotoV" hidden aria-label="Fotografia"></section><section id="rel"></section><button id="bVolta" class="pri">Voltar à app</button>
+<section id="cofre" hidden></section><section id="quadro" hidden></section><section id="fotoV" hidden aria-label="Fotografia"></section><section id="rel"></section><button id="bVolta" class="pri">Voltar à app</button>
 <div id="toast"></div>
 
 <script src="lib/leaflet/leaflet.js"></script>
