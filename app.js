@@ -56,6 +56,10 @@ const cur=()=>db.terrenos.find(t=>t.id===selId);
 const centro=t=>t.polys.length?(c=>[c.lat,c.lng])(L.latLngBounds(t.polys.flat()).getCenter()):t.ponto||null;
 const CATS={florestal:['Pinhal / florestal','#7bc96f'],agricola:['Cultura / agrícola','#f4d35e'],urbano:['Urbano / casa','#c77dff']};
 const cat=t=>t.cat||(t.artigos.some(a=>/urbano/i.test(a.tipo))?'urbano':/pinhal|eucal|mato|florest/i.test(t.nome+' '+t.artigos.map(a=>a.desc||'').join(' '))?'florestal':'agricola');
+// trajeto de carro até ao terreno: Google Maps (direções a partir de onde a pessoa está) e Waze (navegação)
+const navU=c=>{const ll=`${c[0].toFixed(6)},${c[1].toFixed(6)}`;return {gm:`https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving`,wz:`https://waze.com/ul?ll=${ll}&navigate=yes`}};
+const PIN='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#d7263d"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>';
+const navF=t=>{const c=centro(t);if(!c||ver&&(t.ocultar||[]).includes('chegar'))return '';const u=navU(c);return `<div class="row navf"><a class="btn" href="${esc(u.gm)}" target="_blank" rel="noopener">${PIN} Ir de carro: Google Maps</a><a class="btn" href="${esc(u.wz)}" target="_blank" rel="noopener">Waze</a></div>`};
 const fmtEur=v=>Number(v).toLocaleString('pt-PT',{maximumFractionDigits:0})+' €';
 const vendaTxt=t=>{const v=t.venda;if(!v||!v.estado)return '';let s=v.estado;if(v.preco)s+=' · '+fmtEur(v.preco);const a=area(t.polys);if(v.preco&&a)s+=` (${(v.preco/a).toLocaleString('pt-PT',{maximumFractionDigits:2})} €/m²)`;return s};
 let fc='';
@@ -212,7 +216,7 @@ function ficha(t){
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
   <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
   ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
-  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>
+  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div>${navF(t)}<p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>${navF(t)}
   ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
@@ -268,7 +272,8 @@ function relatorio(t,o){
   return `<h2>${esc(t.nome)}</h2>
   <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}${S('venda')&&vendaTxt(t)?' · <b>'+esc(vendaTxt(t))+'</b>':''}</p>
   ${(all.length||t.ponto)&&S('mapa')?`<div id="pm1" class="pm"></div><p class="leg"><span style="color:#ff6f59">━━</span> terreno (levantamento${S('medidas')?', com vértices e medidas dos lados':''})${S('bupi')&&t.artigos.some(a=>a.bupi)?' &nbsp; <span style="color:#e0a800">╍╍</span> limite do artigo registado no BUPi':''}</p>`:''}
-  ${(all.length||t.ponto)&&S('loc')?`<div class="blk"><div id="pm2" class="pm"></div><p class="leg">Localização: o terreno está assinalado a vermelho; nomes dos lugares segundo a Câmara Municipal de Pombal</p></div>`:''}
+  ${(all.length||t.ponto)&&S('loc')?`<div class="blk"><div class="pmw"><div id="pm2" class="pm"></div>${c&&S('chegar')?`<a class="pml" href="${esc(navU(c).gm)}" target="_blank" rel="noopener" aria-label="Abrir o trajeto de carro no Google Maps"></a>`:''}</div><p class="leg">Localização: o terreno está assinalado a vermelho; nomes dos lugares segundo a Câmara Municipal de Pombal${c&&S('chegar')?'. Toque no mapa para abrir o trajeto de carro no Google Maps.':''}</p></div>`:''}
+  ${c&&S('chegar')?`<div class="nav">${PIN}<b>Como chegar de carro:</b><a class="gm" href="${esc(navU(c).gm)}" target="_blank" rel="noopener">Abrir no Google Maps</a><a class="wz" href="${esc(navU(c).wz)}" target="_blank" rel="noopener">Abrir no Waze</a></div>`:''}
   <div>
   <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
   ${t.pdm&&S('pdm')?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div>
@@ -279,7 +284,7 @@ function relatorio(t,o){
   ${viz?`<div class="blk"><h3>Confrontações</h3><table>${DIRS.map(([k,n])=>`<tr><th style="width:9em">${n}</th><td>${v[k].map(esc).join(', ')||'—'}</td></tr>`).join('')}</table></div>`:''}
   ${all.length&&S('vert')?`<div class="dois"><div><h3>Vértices (ETRS89)</h3><table><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th></tr>${vert}</table></div>
   <div><h3>Lados</h3><table><tr><th>Lado</th><th class="n">Comprimento</th><th>Orientação</th></tr>${lados}</table></div></div>`:''}
-  ${all.length&&S('chegar')?`<h3>Como chegar</h3><p>Centro do terreno: ${dms(c[0],'N','S')}, ${dms(c[1],'E','O')} (${c[0].toFixed(6)}, ${c[1].toFixed(6)}).<br>Google Maps: <a href="https://maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}">maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}</a></p>`:''}
+  ${all.length&&S('chegar')?`<h3>Como chegar</h3><p>Centro do terreno: ${dms(c[0],'N','S')}, ${dms(c[1],'E','O')} (${c[0].toFixed(6)}, ${c[1].toFixed(6)}).<br>Google Maps: <a href="${esc(navU(c).gm)}">maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}</a> · Waze: <a href="${esc(navU(c).wz)}">abrir o trajeto no Waze</a></p>`:''}
   ${t.notas&&o.notas?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
   <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas do terreno calculadas a partir das coordenadas dos vértices. A área do artigo é a da caderneta e pode não coincidir com a do terreno: um artigo pode estar em compropriedade (ver quota) ou o terreno corresponder só a parte dele, e as áreas matriciais antigas são muitas vezes aproximadas. A classificação do PDM é aproximada (percentagens estimadas sobre o polígono). A tracejado amarelo no mapa: limite do artigo segundo o BUPi (Mapa Público, georreferenciação declarada pelos proprietários). Acessos e incêndio calculados a partir da cartografia e dos planos públicos do Município de Pombal (distâncias aproximadas); relevo e vegetação medidos com o LiDAR da DGT (voo de 2024). Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
 }
