@@ -1,0 +1,348 @@
+{
+const DIRS=[['n','Norte'],['s','Sul'],['e','Nascente'],['w','Poente']];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+
+const b64e=o=>{const u=new TextEncoder().encode(JSON.stringify(o));let b='';u.forEach(c=>b+=String.fromCharCode(c));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const b64d=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+let db,ver=null;
+// Links de partilha (#v=): os dados vêm de fora, por isso só se aceitam os campos conhecidos, com o tipo certo.
+const S_=v=>v==null?'':String(v),N_=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
+const PT_=p=>Array.isArray(p)&&N_(p[0])!==null&&N_(p[1])!==null?[N_(p[0]),N_(p[1])]:null;
+const RING_=r=>Array.isArray(r)?r.map(PT_).filter(Boolean):[];
+function limpa(o){
+  if(!o||typeof o!=='object')return null;
+  const t={id:'v',nome:S_(o.nome)};
+  for(const k of ['freguesia','concelho','distrito','descricao','pdm','acesso','relevo','vegetacao','fogo','notas'])if(o[k]!=null)t[k]=S_(o[k]);
+  if(['florestal','agricola','urbano'].includes(o.cat))t.cat=o.cat;
+  t.polys=Array.isArray(o.polys)?o.polys.map(RING_).filter(r=>r.length>=3):[];
+  const p=PT_(o.ponto);if(p)t.ponto=p;
+  if(o.venda&&typeof o.venda==='object'){t.venda={estado:S_(o.venda.estado),obs:S_(o.venda.obs)};const pc=N_(o.venda.preco);if(pc)t.venda.preco=pc}
+  t.artigos=(Array.isArray(o.artigos)?o.artigos:[]).filter(x=>x&&typeof x==='object').map((x,i)=>{const r={id:'a'+i};
+    for(const k of ['tipo','numero','seccao','freguesia','local','desc','ano','vpt','area','parte','n','s','e','w'])if(x[k]!=null)r[k]=S_(x[k]);
+    if(x.bupi&&typeof x.bupi==='object'){const an=RING_(x.bupi.anel);if(an.length>=3)r.bupi={proc:S_(x.bupi.proc).replace(/\D/g,''),area:N_(x.bupi.area)||0,anel:an}}
+    return r});
+  if(o.semViz)t.semViz=1;
+  if(Array.isArray(o.ocultar))t.ocultar=o.ocultar.filter(k=>typeof k==='string');
+  return t;
+}
+if(location.hash.startsWith('#v=')){try{ver=limpa(b64d(location.hash.slice(3)))}catch(e){ver=null}}
+if(ver){db={terrenos:[ver]};document.body.classList.add('ver')}
+if(!db)db={terrenos:[]};
+let msg='A carregar os terrenos…';
+const KK='dossierTerrenos.chave';
+if(location.hash.startsWith('#k=')){try{localStorage.setItem(KK,location.hash.slice(3))}catch(e){}history.replaceState(null,'',location.pathname)}
+const bin=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function carregar(){
+  let k=null;try{k=localStorage.getItem(KK)}catch(e){}
+  if(!k){msg='Este dossier é privado. Abra uma vez neste dispositivo o link-chave que recebeu; depois os terrenos aparecem sempre.';return}
+  try{
+    let f;
+    try{const r=await fetch('dados.enc',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);f=await r.json()}
+    catch(e){msg=navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Recarregue a página daqui a pouco.';return}
+    const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
+    const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(f.iv)},key,bin(f.ct))));
+    db={terrenos:d.terrenos||[]};msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;
+  }catch(e){msg='Não foi possível abrir os dados. A chave deste dispositivo pode estar errada: abra de novo o link-chave.'}
+}
+
+let selId=db.terrenos[0]?.id||null, q='', vista=ver?'t':'l';
+function aplicar(){document.body.classList.toggle('vl',vista==='l');render();map.invalidateSize();draw(true);scrollTo(0,0);$('side').scrollTop=0}
+function abrir(id){selId=id;if(vista!=='t')history.pushState({t:1},'');vista='t';aplicar()}
+let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!pr){map.invalidateSize();if(vista==='l')draw(true)}},300)});
+addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
+const cur=()=>db.terrenos.find(t=>t.id===selId);
+const centro=t=>t.polys.length?(c=>[c.lat,c.lng])(L.latLngBounds(t.polys.flat()).getCenter()):t.ponto||null;
+const CATS={florestal:['Pinhal / florestal','#7bc96f'],agricola:['Cultura / agrícola','#f4d35e'],urbano:['Urbano / casa','#c77dff']};
+const cat=t=>t.cat||(t.artigos.some(a=>/urbano/i.test(a.tipo))?'urbano':/pinhal|eucal|mato|florest/i.test(t.nome+' '+t.artigos.map(a=>a.desc||'').join(' '))?'florestal':'agricola');
+const fmtEur=v=>Number(v).toLocaleString('pt-PT',{maximumFractionDigits:0})+' €';
+const vendaTxt=t=>{const v=t.venda;if(!v||!v.estado)return '';let s=v.estado;if(v.preco)s+=' · '+fmtEur(v.preco);const a=area(t.polys);if(v.preco&&a)s+=` (${(v.preco/a).toLocaleString('pt-PT',{maximumFractionDigits:2})} €/m²)`;return s};
+let fc='';
+const sem=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const textoT=t=>t._q||(t._q=sem([t.nome,t.freguesia,t.concelho,t.notas,t.pdm,...t.artigos.flatMap(a=>[a.tipo,a.numero,a.local,a.desc,a.n,a.s,a.e,a.w])].filter(Boolean).join(' ')));
+const OPC=[['mapa','Mapa de pormenor (satélite)'],['medidas','Vértices e medidas no mapa'],['loc','Mapa de localização'],['bupi','Limite BUPi'],['pdm','Enquadramento no PDM'],['acesso','Acessos'],['relevo','Relevo'],['vegetacao','Árvores / vegetação'],['fogo','Risco de incêndio'],['venda','Preço / estado de venda'],['artigos','Artigos matriciais'],['vpt','Valor patrimonial (VPT)'],['viz','Nomes dos vizinhos'],['vert','Tabelas de vértices e lados'],['chegar','Coordenadas / como chegar'],['notas','Notas']];
+const ESSENC=['mapa','medidas','loc','pdm','acesso','artigos'];
+const KO='dossierTerrenos.pdfOff';
+const offG=()=>{try{const v=JSON.parse(localStorage.getItem(KO));if(Array.isArray(v))return v}catch(e){}return ['notas']};
+const temOpc=(t,k)=>({mapa:t.polys.length||t.ponto,medidas:t.polys.length,loc:t.polys.length||t.ponto,bupi:t.artigos.some(a=>a.bupi),pdm:t.pdm,acesso:t.acesso,relevo:t.relevo,vegetacao:t.vegetacao,fogo:t.fogo,venda:t.venda&&t.venda.estado,artigos:t.artigos.length,vpt:t.artigos.some(a=>a.vpt),viz:t.artigos.some(a=>DIRS.some(([d])=>a[d])),vert:t.polys.length,chegar:t.polys.length,notas:t.notas})[k];
+
+const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
+const ESRI_SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const sat=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'});
+const ruas=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
+const nomes=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(map);
+// PDM de Pombal (ArcGIS Server do Município), pedido como imagens por mosaico
+const Esri=L.TileLayer.extend({getTileUrl(c){const s=this.getTileSize(),z=c.z,P=p=>L.CRS.EPSG3857.project(map.unproject(p,z)),
+  a=P(L.point(c.x*s.x,(c.y+1)*s.y)),b=P(L.point((c.x+1)*s.x,c.y*s.y));
+  return `${this._url}/export?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${s.x},${s.y}&format=${this.options.fmt||'png32&transparent=true'}&dpi=96&f=image`}});
+const PDM='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/';
+// Ortofotomapa 2023 do Município de Pombal (fora do concelho vê-se a imagem Esri por baixo)
+const ORTO='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/Ortos2023/MapServer';
+const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem © Esri, Maxar, Earthstar'}),o=new Esri(ORTO,{maxZoom:21,minZoom:15,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:[[39.80,-8.88],[40.03,-8.46]],attribution:'Ortofotomapa 2023 © Município de Pombal'});return {g:L.layerGroup([e,o]),e,o}};
+const orto=ortoGrupo().g;
+// Ortofotomapas nacionais da DGT (WMS)
+const dgt=(url,layer,attr,o={})=>L.tileLayer.wms(url,{layers:layer,format:'image/jpeg',version:'1.3.0',maxZoom:21,maxNativeZoom:o.nz||19,attribution:attr+' © DGT'});
+const D25=()=>dgt('https://geo.dgterritorio.gov.pt/wms/ortos2025/service','Ortos2025-RGB','Ortofotomapa 2025');
+const dgt25=D25().addTo(map);
+// Imagens de outros anos: ortofotos da Câmara e arquivo histórico da Esri (Wayback)
+const CMB='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/';
+const WB=[["2026-12-17",12718],["2025-12-18",13192],["2024-12-12",16453],["2023-12-07",56102],["2022-12-14",45134],["2021-12-21",26120],["2020-12-16",29260],["2019-12-12",4756],["2018-12-14",23448],["2017-11-16",25521],["2016-12-20",18966],["2015-12-16",28163],["2014-12-30",5844]];
+const PBB=[[39.80,-8.88],[40.03,-8.46]];
+const ANOS=[
+ ['d2023','DGT 2023 (satélite)',()=>dgt('https://ortos.dgterritorio.gov.pt/wms/ortosat2023','ortoSat2023-CorVerdadeira','OrtoSat 2023')],
+ ['d2023f','DGT 2023 infravermelho',()=>dgt('https://ortos.dgterritorio.gov.pt/wms/ortosat2023','ortoSat2023-FalsaCor','OrtoSat 2023 falsa cor')],
+ ['d2021','DGT 2021',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2021','Ortos2021-RGB','Ortofotomapa 2021',{nz:18})],
+ ['d2021i','DGT 2021 infravermelho',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2021','Ortos2021-IRG','Ortofotomapa 2021 IRG',{nz:18})],
+ ['d2018','DGT 2018',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2018','Ortos2018-RGB','Ortofotomapa 2018')],
+ ['d2004','DGT 2004-2006',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos2004-2006','Ortos2004-2006-RGB','Ortofotomapa 2004-2006',{nz:18})],
+ ['d1995','DGT 1995 infravermelho',()=>dgt('https://cartografia.dgterritorio.gov.pt/wms/ortos1995','Ortos1995-FalsaCor','Ortofotomapa 1995',{nz:17})],['c2018','Câmara 2018',()=>new Esri(CMB+'ortos18/MapServer',{maxZoom:21,minZoom:16,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2018 © Município de Pombal'})],
+ ['c2015','Câmara 2015',()=>new Esri(CMB+'Ortos2015Pombal/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 2015 © Município de Pombal'})],
+ ['c1999','Câmara 1999',()=>new Esri(CMB+'Ortos1999/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 1999 © Município de Pombal'})],
+ ...WB.map(([d,id])=>['w'+id,'Esri '+d.slice(0,7),()=>L.tileLayer(`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem Esri World Imagery (Wayback '+d+')'})])];
+let anoL=null;
+const lidarG=()=>{const g=L.layerGroup(db.terrenos.filter(t=>t.lidar).map(t=>L.imageOverlay(t.lidar.img,t.lidar.b,{attribution:'Relevo: LiDAR DGT 2024'})));g.setOpacity=o=>g.eachLayer(l=>l.setOpacity(o));return g};
+const anoC=L.control({position:'topright'});anoC.onAdd=()=>{const d=L.DomUtil.create('div','anoc');L.DomEvent.disableClickPropagation(d);
+  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual (2025)</option>${ver?'':'<optgroup label="Relevo"><option value="lidar">Relevo LiDAR 2024 (curvas)</option></optgroup>'}<optgroup label="DGT (nacional)">${ANOS.filter(a=>a[0][0]==='d').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
+  d.querySelector('select').onchange=e=>{if(anoL){map.removeLayer(anoL);anoL=null}const a=e.target.value==='lidar'?['lidar','',lidarG]:ANOS.find(x=>x[0]===e.target.value);const r=d.querySelector('input');r.hidden=!a;if(a){anoL=a[2]();anoL.setOpacity(r.value/100);anoL.addTo(map);if(e.target.value==='lidar'&&!db.terrenos.some(t=>t.lidar))toast('Ainda não há relevo LiDAR para estes terrenos.');if(e.target.value==='c2018'&&map.getZoom()<16)toast('Aproxime o mapa para ver a imagem de 2018.')}draw()};
+  d.querySelector('input').oninput=e=>{if(anoL)anoL.setOpacity(e.target.value/100)};
+  return d};
+const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
+L.control.layers({'Ortofoto DGT 2025':dgt25,'Ortofoto Câmara 2023':orto,'Satélite Esri':sat,'Mapa':ruas},{'Nomes de locais':nomes,
+  'PDM Pombal: ordenamento (classes de solo)':pdm('PO_ClassificacaoSolo'),
+  'PDM Pombal: RAN':pdm('PG_RAN'),
+  'PDM Pombal: REN':pdm('PG_REN'),
+  'PDM Pombal: condicionantes gerais':pdm('PG_CondicionantesGerais',.8),
+  'Perigosidade de incêndio rural (atual)':new Esri('https://sig.cm-pombal.pt/arcgis/rest/services/GTF/Perig_estrutural/MapServer',{opacity:.55,maxZoom:21,minZoom:11,attribution:'© Município de Pombal'}),
+  'Faixas de gestão de combustível':new Esri('https://sig.cm-pombal.pt/arcgis/rest/services/PMDFCI/FGC_POMBAL_PMDFCI/MapServer',{opacity:.6,maxZoom:21,minZoom:11,attribution:'© Município de Pombal'})},{collapsed:true}).addTo(map);
+anoC.addTo(map);
+L.control.scale({imperial:false}).addTo(map);
+const layer=L.featureGroup().addTo(map);
+
+const ringArea=p=>{if(p.length<3)return 0;const R=6378137,d=Math.PI/180;let a=0;for(let i=0;i<p.length;i++){const[la1,ln1]=p[i],[la2,ln2]=p[(i+1)%p.length];a+=(ln2-ln1)*d*(2+Math.sin(la1*d)+Math.sin(la2*d))}return Math.abs(a*R*R/2)};
+const area=polys=>polys.reduce((s,p)=>s+ringArea(p),0);
+const fmtA=m=>(m=Number(m)||0)>=10000?`${(m/10000).toLocaleString('pt-PT',{maximumFractionDigits:2})} ha`:`${m.toLocaleString('pt-PT',{maximumFractionDigits:1})} m²`;
+const num=v=>parseFloat(String(v||'').replace(/\s/g,'').replace(',','.'))||0;
+const areaReg=t=>t.artigos.reduce((s,a)=>s+num(a.area),0);
+function vizinhos(t){
+  const o={};for(const[k]of DIRS)o[k]=[...new Set(t.artigos.map(a=>(a[k]||'').trim()).filter(Boolean))];return o;
+}
+
+const legC=L.control({position:'bottomleft'});legC.onAdd=()=>{const d=L.DomUtil.create('div','mleg');L.DomEvent.disableClickPropagation(d);return d};legC.addTo(map);
+const SW=(c,dash,txt)=>`<div><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="${c}" stroke-width="3" ${dash?'stroke-dasharray="5 4"':''}/></svg>${txt}</div>`;
+function legenda(){const el=legC.getContainer();if(!el)return;const t=vista==='t'&&cur();let h='';
+  if(t){h+=SW('#ff6f59',0,'Terreno (levantamento)');if(t.artigos.some(a=>a.bupi))h+=SW('#ffd166',1,'Limite do artigo no BUPi');}
+  else h=Object.values(CATS).map(([n,c])=>SW(c,0,n)).join('');
+  el.innerHTML=h;el.style.display=h?'':'none'}
+function draw(fit){legenda();
+  layer.clearLayers();const polyOf=[];
+  for(const t of db.terrenos){
+    if(vista==='l'&&fc&&(fc==='venda'?!(t.venda&&/venda/i.test(t.venda.estado||'')):cat(t)!==fc))continue;
+    const sel=vista==='t'&&t.id===selId;
+    for(const p of t.polys){
+      const pg=L.polygon(p,{color:sel?'#ff6f59':CATS[cat(t)][1],weight:sel?3:2,fillOpacity:sel?(anoL?0:.25):vista==='l'?.35:.12}).addTo(layer);
+      if(sel)polyOf.push(pg);
+      pg.on('click',()=>abrir(t.id));
+      pg.bindTooltip(esc(t.nome),{sticky:true});
+    }
+    if(t.ponto&&!t.polys.length){const mk=L.circleMarker(t.ponto,{radius:sel?10:7,color:sel?'#ff6f59':'#e6f5c8',weight:3,fillOpacity:.35}).addTo(layer);mk.on('click',()=>abrir(t.id));mk.bindTooltip(esc(t.nome));if(sel&&!pr)L.tooltip({permanent:true,direction:'top',offset:[0,-10],className:'lbl nm'}).setLatLng(t.ponto).setContent(esc(t.nome)).addTo(layer)}
+    if(sel)for(const a of t.artigos)if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2,dashArray:'6 6',fill:false,interactive:false}).addTo(layer);
+    if(sel&&t.polys.length){
+      const b=L.latLngBounds(t.polys.flat());
+      if(!pr)L.tooltip({permanent:true,direction:'center',className:'lbl nm'}).setLatLng(b.getCenter()).setContent(esc(t.nome)).addTo(layer);
+      const v=vizinhos(t),c=b.getCenter(),pos={n:[b.getNorth(),c.lng,'top'],s:[b.getSouth(),c.lng,'bottom'],e:[c.lat,b.getEast(),'right'],w:[c.lat,b.getWest(),'left']};
+      if(!(t.semViz||pr&&!pr.viz))for(const[k,nm]of DIRS)if(v[k].length){
+        const[la,ln,d]=pos[k];
+        L.tooltip({permanent:true,direction:d,offset:{top:[0,-8],bottom:[0,8],right:[8,0],left:[-8,0]}[d],className:'lbl'}).setLatLng([la,ln]).setContent(`${nm}:${'ew'.includes(k)?'<br>':' '}${v[k].map(esc).join(', ')}`).addTo(layer);
+      }
+    }
+  }
+  if(fit){const t=vista==='t'&&cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[pr?110:Math.min(150,map.getSize().x/3),pr?40:50],maxZoom:20});else if(t&&t.ponto)map.setView(t.ponto,18);else{const ps=[];layer.eachLayer(l=>{if(l instanceof L.Polygon)ps.push(l.getBounds())});const bb=ps.reduce((b,x)=>b?b.extend(x):L.latLngBounds(x.getSouthWest(),x.getNorthEast()),null);if(bb)map.fitBounds(bb,{padding:[30,30]});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40],maxZoom:17})}}
+}
+
+function render(){
+  const s=document.getElementById('side');
+  const tot=db.terrenos.reduce((a,t)=>a+area(t.polys),0);
+  const nArt=db.terrenos.reduce((a,t)=>a+t.artigos.length,0);
+  const lista=db.terrenos.filter(t=>(!q||textoT(t).includes(sem(q)))&&(!fc||(fc==='venda'?t.venda&&/venda/i.test(t.venda.estado||''):cat(t)===fc)));
+  const t=cur();
+  if(vista==='t'&&t){
+    s.innerHTML=`${ver?'':`<div class="row" style="margin-top:0"><button id="bVolt">← Todos os terrenos</button>${db.terrenos.length>1?`<select id="selT" aria-label="Escolher terreno" style="flex:1;width:auto">${db.terrenos.map(x=>`<option value="${esc(x.id)}"${x.id===selId?' selected':''}>${esc(x.nome)}</option>`).join('')}</select>`:''}</div>`}
+    <div id="det">${ficha(t)}</div>`;
+    if(!ver){$('bVolt').onclick=()=>history.back();if($('selT'))$('selT').onchange=e=>{selId=e.target.value;aplicar()}}
+    bindFicha(t);return;
+  }
+  s.innerHTML=`
+  <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
+  <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
+  <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button></div>
+  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
+`;
+  s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
+  s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
+  s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
+  $('bMapa').onclick=()=>{document.body.classList.toggle('vm');render();map.invalidateSize();draw(true)};
+}
+
+function ficha(t){
+  const v=vizinhos(t),ad=area(t.polys),ar=areaReg(t);
+  return `<h2>${esc(t.nome||'Sem nome')}</h2>
+  <dl>
+   <dt>Localização</dt><dd>${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', ')||'—')}</dd>
+   <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):t.ponto?'— (só a localização, assinalada no mapa)':'— (sem polígono)'}</dd>
+   ${t.polys.length?`<dt>Perímetro</dt><dd>${fmtM(perim(t))}</dd>`:''}
+   <dt>Área total dos artigos</dt><dd>${ar?fmtA(ar)+' <span class="hint">(na caderneta)</span>':'—'}</dd>
+   ${t.descricao?`<dt>Registo predial</dt><dd>${esc(t.descricao)}</dd>`:''}
+   ${t.pdm?`<dt>PDM</dt><dd>${esc(t.pdm)}</dd>`:''}
+   ${vendaTxt(t)?`<dt>Venda</dt><dd><b>${esc(vendaTxt(t))}</b>${t.venda.obs?'<br>'+esc(t.venda.obs):''}</dd>`:''}
+   ${t.avaliacao&&!ver?`<dt>Valor indicativo</dt><dd>${esc(t.avaliacao)} <span class="hint">(só aqui, não vai na partilha nem no PDF)</span></dd>`:''}
+   ${t.acesso?`<dt>Acessos</dt><dd>${esc(t.acesso)}</dd>`:''}
+   ${t.relevo?`<dt>Relevo</dt><dd>${esc(t.relevo)}</dd>`:''}${t.vegetacao?`<dt>Vegetação</dt><dd>${esc(t.vegetacao)}</dd>`:''}
+   ${t.fogo?`<dt>Incêndio</dt><dd>${esc(t.fogo)}</dd>`:''}
+  </dl>
+  <h3>Artigos matriciais</h3>
+  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
+   ${a.bupi?`<div class="hint"><span style="color:#ffd166">┅</span> BUPi: processo n.º ${esc(a.bupi.proc)}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)</div>`:''}
+   ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
+   ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
+  ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
+  <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
+  ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
+  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div><p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>
+  ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}
+  <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
+   <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
+   <p style="margin:8px 0 2px;font-weight:600">O que incluir</p><p class="hint" style="margin:0 0 4px">Vale para o PDF e para o link (no link o mapa aparece sempre). O valor indicativo nunca vai.</p>
+   <div class="opc">${OPC.filter(([k])=>temOpc(t,k)).map(([k,n])=>`<label><input type="checkbox" data-o="${k}" ${offG().includes(k)?'':'checked'}> ${n}</label>`).join('')}</div>
+   <div class="row" style="margin:2px 0 0"><button id="shTodos" type="button">Marcar tudo</button><button id="shMin" type="button">Só o essencial</button></div>
+   <input id="shLink" readonly style="margin-top:8px;font-size:13px" aria-label="Link de partilha">
+   <div class="row"><button class="pri" id="shCopy">Copiar link</button><a class="btn" id="shWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a><button id="shPdf">Ficha em PDF</button></div>
+   ${location.protocol==='file:'?'<p class="hint">Atenção: o link só funciona para outras pessoas quando a app estiver aberta a partir do endereço online.</p>':''}</div>`}
+`;
+}
+function bindFicha(t){
+  $('bZoom').onclick=()=>{draw(true);scrollTo({top:0,behavior:'smooth'})};
+  if($('bKml'))$('bKml').onclick=()=>{const k=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(t.nome)}</name><Style id="s"><LineStyle><color>ff596fff</color><width>3</width></LineStyle><PolyStyle><color>33596fff</color></PolyStyle></Style>${t.polys.map((p,i)=>`<Placemark><name>${esc(t.nome)}${t.polys.length>1?' '+(i+1):''}</name><styleUrl>#s</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...p,p[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}${t.artigos.filter(a=>a.bupi).map(a=>`<Placemark><name>BUPi ${esc(a.numero)}</name><Style><LineStyle><color>ff66d1ff</color><width>2</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...a.bupi.anel,a.bupi.anel[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`;
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}));a.download=(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'')+'.kml';document.body.append(a);a.click();a.remove()};
+  if(ver){$('bPdf').onclick=()=>{const off=t.ocultar||[];imprimir({off,viz:!off.includes('viz'),notas:1})};
+    return}
+  const cx=[...document.querySelectorAll('#cShare [data-o]')];
+  const off=()=>cx.filter(c=>!c.checked).map(c=>c.dataset.o);
+  const S=k=>!off().includes(k);
+  $('shPdf').onclick=()=>imprimir({off:off(),viz:S('viz'),notas:S('notas')});
+  const link=()=>{try{localStorage.setItem(KO,JSON.stringify(off()))}catch(e){}
+    const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,ponto:t.ponto,cat:cat(t)};
+    for(const k of ['pdm','acesso','relevo','vegetacao','fogo','venda'])if(S(k))o[k]=t[k];
+    o.artigos=S('artigos')?t.artigos.map(({id,n,s,e,w,vpt,bupi,...a})=>({...a,...(S('viz')?{n,s,e,w}:{}),...(S('vpt')?{vpt}:{}),...(S('bupi')?{bupi}:{})})):[];
+    if(!S('viz'))o.semViz=1;
+    if(S('notas'))o.notas=t.notas;
+    const oc=off().filter(k=>['mapa','medidas','loc','vert','chegar','vpt','bupi'].includes(k));if(oc.length)o.ocultar=oc;
+    const u=location.href.split('#')[0]+'#v='+b64e(o);$('shLink').value=u;$('shWa').href='https://wa.me/?text='+encodeURIComponent(`Terreno ${t.nome}: ${u}`)};
+  $('bShare').onclick=()=>{$('cShare').hidden=!$('cShare').hidden;link()};
+  cx.forEach(c=>c.onchange=link);
+  $('shTodos').onclick=()=>{cx.forEach(c=>c.checked=true);link()};
+  $('shMin').onclick=()=>{cx.forEach(c=>c.checked=ESSENC.includes(c.dataset.o));link()};
+  $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiado.')}catch(e){$('shLink').select();toast('Selecione o link e copie.')}};
+}
+
+let pr=null;
+// ---- medidas e relatório ----
+const dist=(a,b)=>{const R=6371008.8,d=Math.PI/180,x=Math.sin((b[0]-a[0])*d/2)**2+Math.cos(a[0]*d)*Math.cos(b[0]*d)*Math.sin((b[1]-a[1])*d/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const rumo=(a,b)=>{const d=Math.PI/180,y=Math.sin((b[1]-a[1])*d)*Math.cos(b[0]*d),x=Math.cos(a[0]*d)*Math.sin(b[0]*d)-Math.sin(a[0]*d)*Math.cos(b[0]*d)*Math.cos((b[1]-a[1])*d);return(Math.atan2(y,x)/d+360)%360};
+const ROSA=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
+const fmtM=m=>m.toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' m';
+const dms=(v,p,n)=>{const s=v<0?n:p;v=Math.abs(v);const g=Math.floor(v),mm=(v-g)*60,m=Math.floor(mm),x=(mm-m)*60;return `${g}° ${String(m).padStart(2,'0')}' ${x.toFixed(3).replace('.',',')}" ${s}`};
+const pnome=(t,ri,j)=>(t.polys.length>1?String.fromCharCode(65+ri)+'-':'')+'P'+j;
+const perim=t=>t.polys.reduce((s,p)=>s+p.reduce((a,v,j)=>a+dist(v,p[(j+1)%p.length]),0),0);
+function relatorio(t,o){
+  const S=k=>!(o.off||[]).includes(k)&&!(k==='viz'&&t.semViz);
+  const viz=S('viz')&&o.viz!==0,v=vizinhos(t),ad=area(t.polys),ar=areaReg(t),d=new Date(),all=t.polys.flat();
+  const c=!all.length&&t.ponto?t.ponto:all.length?[all.reduce((s,p)=>s+p[0],0)/all.length,all.reduce((s,p)=>s+p[1],0)/all.length]:null;
+  const hoje=`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+  const vert=t.polys.flatMap((p,ri)=>p.map((x,j)=>`<tr><td>${pnome(t,ri,j)}</td><td>${dms(x[0],'N','S')}</td><td>${dms(x[1],'E','O')}</td></tr>`)).join('');
+  const lados=t.polys.flatMap((p,ri)=>p.map((x,j)=>{const n=p[(j+1)%p.length],b=rumo(x,n);return `<tr><td>${pnome(t,ri,j)} → ${pnome(t,ri,(j+1)%p.length)}</td><td class="n">${fmtM(dist(x,n))}</td><td>${ROSA[Math.round(b/22.5)%16]} (${Math.round(b)}°)</td></tr>`})).join('');
+  return `<h2>${esc(t.nome)}</h2>
+  <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}${S('venda')&&vendaTxt(t)?' · <b>'+esc(vendaTxt(t))+'</b>':''}</p>
+  ${(all.length||t.ponto)&&S('mapa')?`<div id="pm1" class="pm"></div><p class="leg"><span style="color:#ff6f59">━━</span> terreno (levantamento${S('medidas')?', com vértices e medidas dos lados':''})${S('bupi')&&t.artigos.some(a=>a.bupi)?' &nbsp; <span style="color:#e0a800">╍╍</span> limite do artigo registado no BUPi':''}</p>`:''}
+  ${(all.length||t.ponto)&&S('loc')?`<div class="blk"><div id="pm2" class="pm"></div><p class="leg">Localização: o terreno está assinalado a vermelho; nomes dos lugares segundo a Câmara Municipal de Pombal</p></div>`:''}
+  <div>
+  <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
+  ${t.pdm&&S('pdm')?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div>
+  ${(t.acesso&&S('acesso'))||(t.relevo&&S('relevo'))||(t.vegetacao&&S('vegetacao'))||(t.fogo&&S('fogo'))?`<div class="blk"><h3>O local</h3>${t.acesso&&S('acesso')?`<p><b>Acessos:</b> ${esc(t.acesso)}</p>`:''}${t.relevo&&S('relevo')?`<p><b>Relevo:</b> ${esc(t.relevo)}</p>`:''}${t.vegetacao&&S('vegetacao')?`<p><b>Vegetação:</b> ${esc(t.vegetacao)}</p>`:''}${t.fogo&&S('fogo')?`<p><b>Incêndio:</b> ${esc(t.fogo)}</p>`:''}</div>`:''}
+  ${S('artigos')&&t.artigos.length?`<div class="blk"><h3>Artigos matriciais</h3>
+  <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th>Quota</th><th class="n">Área do artigo</th>${S('vpt')?'<th class="n">VPT</th>':''}</tr>
+  ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}${a.bupi&&S('bupi')?'<br><small>BUPi n.º '+esc(a.bupi.proc)+' ('+fmtA(a.bupi.area)+')</small>':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td>${esc(a.parte||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td>${S('vpt')?`<td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td>`:''}</tr>`).join('')}</table></div>`:''}
+  ${viz?`<div class="blk"><h3>Confrontações</h3><table>${DIRS.map(([k,n])=>`<tr><th style="width:9em">${n}</th><td>${v[k].map(esc).join(', ')||'—'}</td></tr>`).join('')}</table></div>`:''}
+  ${all.length&&S('vert')?`<div class="dois"><div><h3>Vértices (ETRS89)</h3><table><tr><th>Ponto</th><th>Latitude</th><th>Longitude</th></tr>${vert}</table></div>
+  <div><h3>Lados</h3><table><tr><th>Lado</th><th class="n">Comprimento</th><th>Orientação</th></tr>${lados}</table></div></div>`:''}
+  ${all.length&&S('chegar')?`<h3>Como chegar</h3><p>Centro do terreno: ${dms(c[0],'N','S')}, ${dms(c[1],'E','O')} (${c[0].toFixed(6)}, ${c[1].toFixed(6)}).<br>Google Maps: <a href="https://maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}">maps.google.com/?q=${c[0].toFixed(6)},${c[1].toFixed(6)}</a></p>`:''}
+  ${t.notas&&o.notas?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
+  <p class="rod">Ficha gerada a ${hoje}. Áreas e medidas do terreno calculadas a partir das coordenadas dos vértices. A área do artigo é a da caderneta e pode não coincidir com a do terreno: um artigo pode estar em compropriedade (ver quota) ou o terreno corresponder só a parte dele, e as áreas matriciais antigas são muitas vezes aproximadas. A classificação do PDM é aproximada (percentagens estimadas sobre o polígono). A tracejado amarelo no mapa: limite do artigo segundo o BUPi (Mapa Público, georreferenciação declarada pelos proprietários). Acessos e incêndio calculados a partir da cartografia e dos planos públicos do Município de Pombal (distâncias aproximadas); relevo e vegetação medidos com o LiDAR da DGT (voo de 2024). Documento informativo, não substitui a caderneta predial nem a certidão do registo predial.</p>`;
+}
+let pMaps=[];
+async function lugares(m,c){try{
+  const bb=m.getBounds(),u='https://sig.cm-pombal.pt/arcgis/rest/services/PDM2014/Carta_Base/MapServer/0/query?'+new URLSearchParams({where:'1=1',geometry:[bb.getWest(),bb.getSouth(),bb.getEast(),bb.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'lug11desig',returnGeometry:true,outSR:4326,maxAllowableOffset:.0005,f:'json'});
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
+  const d=await(await fetch(u,{signal:ctl.signal})).json();clearTimeout(to);
+  const cp=m.latLngToContainerPoint(c);
+  (d.features||[]).forEach(f=>{const r=(f.geometry.rings||[]).flat();if(!r.length||!f.attributes.lug11desig)return;
+    const ll=L.latLngBounds(r.map(v=>[v[1],v[0]])).getCenter(),pt=m.latLngToContainerPoint(ll),sz=m.getSize();
+    if(pt.x<40||pt.y<14||pt.x>sz.x-40||pt.y>sz.y-14||pt.distanceTo(cp)<45)return;
+    L.tooltip({permanent:true,direction:'center',className:'lbl lug'}).setLatLng(ll).setContent(esc(f.attributes.lug11desig)).addTo(m)});
+}catch(e){}}
+const espera=l=>new Promise(r=>{let ok=0;const f=()=>{if(!ok){ok=1;r()}};l.once('load',f);setTimeout(f,12000)});
+function mapaFixo(id){return L.map(id,{zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,touchZoom:false,boxZoom:false,keyboard:false,fadeAnimation:false,zoomAnimation:false,attributionControl:true,zoomSnap:.25})}
+async function imprimir(o){
+  const t=cur();if(!t)return;pr=o;
+  const h=document.querySelector('h1'),h0=h.textContent;h.textContent='Ficha de terreno';
+  $('rel').innerHTML=relatorio(t,o);document.title='Ficha - '+t.nome;
+  document.body.classList.add('imprimir');
+  toast('A preparar a ficha…');
+  pMaps.forEach(m=>m.remove());pMaps=[];
+  const espere=[];
+  const S=k=>!(o.off||[]).includes(k);
+  if((t.polys.length||t.ponto)&&(S('mapa')||S('loc'))){
+    const b=t.polys.length?L.latLngBounds(t.polys.flat()):L.latLngBounds([t.ponto,t.ponto]);
+    // mapa de pormenor: satélite + polígono + vértices + medidas
+    if(S('mapa')){const m1=mapaFixo('pm1');pMaps.push(m1);
+    const s1=D25().addTo(m1);
+    if(S('bupi'))t.artigos.forEach(a=>{if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2.5,dashArray:'7 6',fill:false}).addTo(m1)});
+    t.polys.forEach((p,ri)=>{L.polygon(p,{color:'#ff6f59',weight:3,fillOpacity:.12}).addTo(m1);
+      if(S('medidas'))p.forEach((x,j)=>{const n=p[(j+1)%p.length];
+        L.circleMarker(x,{radius:4,color:'#fff',weight:2,fillColor:'#ff6f59',fillOpacity:1}).addTo(m1);
+        L.tooltip({permanent:true,direction:'top',offset:[0,-4],className:'lbl pt'}).setLatLng(x).setContent(pnome(t,ri,j)).addTo(m1);
+        L.tooltip({permanent:true,direction:'center',className:'lbl med'}).setLatLng([(x[0]+n[0])/2,(x[1]+n[1])/2]).setContent(fmtM(dist(x,n)).replace(/,(\d)\d m/,',$1 m')).addTo(m1)})});
+    if(t.polys.length)m1.fitBounds(b,{padding:[45,45],maxZoom:20});else{m1.setView(t.ponto,18);L.circleMarker(t.ponto,{radius:12,color:'#fff',weight:3,fillColor:'#ff6f59',fillOpacity:.6}).addTo(m1)}L.control.scale({imperial:false}).addTo(m1);
+    espere.push(espera(s1));}
+    // mapa de localização: mapa com nomes de lugares
+    if(S('loc')){const m2=mapaFixo('pm2');pMaps.push(m2);
+    const s2=D25().addTo(m2);
+    m2.setView(b.getCenter(),14);
+    t.polys.forEach(p=>L.polygon(p,{color:'#fff',weight:5,fill:false}).addTo(m2));
+    t.polys.forEach(p=>L.polygon(p,{color:'#d7263d',weight:2.5,fillColor:'#d7263d',fillOpacity:.6}).addTo(m2));
+    L.circleMarker(b.getCenter(),{radius:22,color:'#fff',weight:5,fill:false}).addTo(m2);
+    L.circleMarker(b.getCenter(),{radius:22,color:'#d7263d',weight:3,fill:false}).addTo(m2);
+    L.tooltip({permanent:true,direction:'right',offset:[24,0],className:'lbl alvo'}).setLatLng(b.getCenter()).setContent(esc(t.nome)).addTo(m2);
+    espere.push(lugares(m2,b.getCenter()));
+    L.control.scale({imperial:false}).addTo(m2);
+    espere.push(espera(s2));}
+  }
+  await Promise.all(espere);
+  const fim=()=>{if(!pr)return;pr=null;document.body.classList.remove('imprimir');pMaps.forEach(m=>m.remove());pMaps=[];h.textContent=h0;document.title=ver?'Terreno '+ver.nome:'Dossier de Terrenos';render();map.invalidateSize();draw(true)};
+  addEventListener('afterprint',fim,{once:true});
+  try{window.print()}catch(e){toast('Use o menu do navegador: Imprimir > Guardar como PDF.')}
+  $('bVolta').onclick=fim;
+}
+// ---- exportação ----
+function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
+const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+$('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',features:db.terrenos.filter(t=>t.polys.length).map(t=>({type:'Feature',properties:{nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,area_m2:Math.round(area(t.polys)),artigos:t.artigos.map(a=>`${a.tipo} ${a.numero}`).join('; ')},geometry:{type:'MultiPolygon',coordinates:t.polys.map(p=>[[...p,p[0]].map(([a,b])=>[b,a])])}}))},'application/geo+json');
+
+function $(i){return document.getElementById(i)}
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)}
+
+if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
+addEventListener('hashchange',()=>location.reload());
+aplicar();
+if(!ver)carregar().then(aplicar);
+}
+
