@@ -155,11 +155,11 @@ const cat=t=>t.cat||(t.artigos.some(a=>/urbano/i.test(a.tipo))?'urbano':/pinhal|
 const fmtEur=v=>Number(v).toLocaleString('pt-PT',{maximumFractionDigits:0})+' €';
 const vendaTxt=t=>{const v=t.venda;if(!v||!v.estado)return '';let s=v.estado;if(v.preco)s+=' · '+fmtEur(v.preco);const a=area(t.polys);if(v.preco&&a)s+=` (${(v.preco/a).toLocaleString('pt-PT',{maximumFractionDigits:2})} €/m²)`;return s};
 let fc='';
-const OPC=[['mapa','Mapa de pormenor (satélite)'],['medidas','Vértices e medidas no mapa'],['loc','Mapa de localização'],['bupi','Limite BUPi'],['pdm','Enquadramento no PDM'],['acesso','Acessos'],['relevo','Relevo'],['fogo','Risco de incêndio'],['venda','Preço / estado de venda'],['artigos','Artigos matriciais'],['vpt','Valor patrimonial (VPT)'],['viz','Nomes dos vizinhos'],['vert','Tabelas de vértices e lados'],['chegar','Coordenadas / como chegar'],['notas','Notas']];
+const OPC=[['mapa','Mapa de pormenor (satélite)'],['medidas','Vértices e medidas no mapa'],['loc','Mapa de localização'],['bupi','Limite BUPi'],['pdm','Enquadramento no PDM'],['acesso','Acessos'],['relevo','Relevo'],['vegetacao','Árvores / vegetação'],['fogo','Risco de incêndio'],['venda','Preço / estado de venda'],['artigos','Artigos matriciais'],['vpt','Valor patrimonial (VPT)'],['viz','Nomes dos vizinhos'],['vert','Tabelas de vértices e lados'],['chegar','Coordenadas / como chegar'],['notas','Notas']];
 const ESSENC=['mapa','medidas','loc','pdm','acesso','artigos'];
 const KO='dossierTerrenos.pdfOff';
 const offG=()=>{try{const v=JSON.parse(localStorage.getItem(KO));if(Array.isArray(v))return v}catch(e){}return ['notas']};
-const temOpc=(t,k)=>({mapa:t.polys.length||t.ponto,medidas:t.polys.length,loc:t.polys.length||t.ponto,bupi:t.artigos.some(a=>a.bupi),pdm:t.pdm,acesso:t.acesso,relevo:t.relevo,fogo:t.fogo,venda:t.venda&&t.venda.estado,artigos:t.artigos.length,vpt:t.artigos.some(a=>a.vpt),viz:t.artigos.some(a=>DIRS.some(([d])=>a[d])),vert:t.polys.length,chegar:t.polys.length,notas:t.notas})[k];
+const temOpc=(t,k)=>({mapa:t.polys.length||t.ponto,medidas:t.polys.length,loc:t.polys.length||t.ponto,bupi:t.artigos.some(a=>a.bupi),pdm:t.pdm,acesso:t.acesso,relevo:t.relevo,vegetacao:t.vegetacao,fogo:t.fogo,venda:t.venda&&t.venda.estado,artigos:t.artigos.length,vpt:t.artigos.some(a=>a.vpt),viz:t.artigos.some(a=>DIRS.some(([d])=>a[d])),vert:t.polys.length,chegar:t.polys.length,notas:t.notas})[k];
 
 const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
 const ESRI_SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -195,9 +195,10 @@ const ANOS=[
  ['c1999','Câmara 1999',()=>new Esri(CMB+'Ortos1999/MapServer',{maxZoom:21,minZoom:12,maxNativeZoom:19,fmt:'jpg&compressionQuality=80',bounds:PBB,attribution:'Ortofotomapa 1999 © Município de Pombal'})],
  ...WB.map(([d,id])=>['w'+id,'Esri '+d.slice(0,7),()=>L.tileLayer(`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`,{maxZoom:21,maxNativeZoom:19,attribution:'Imagem Esri World Imagery (Wayback '+d+')'})])];
 let anoL=null;
+const lidarG=()=>{const g=L.layerGroup(db.terrenos.filter(t=>t.lidar).map(t=>L.imageOverlay(t.lidar.img,t.lidar.b,{attribution:'Relevo: LiDAR DGT 2024'})));g.setOpacity=o=>g.eachLayer(l=>l.setOpacity(o));return g};
 const anoC=L.control({position:'topright'});anoC.onAdd=()=>{const d=L.DomUtil.create('div','anoc');L.DomEvent.disableClickPropagation(d);
-  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual (2025)</option><optgroup label="DGT (nacional)">${ANOS.filter(a=>a[0][0]==='d').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
-  d.querySelector('select').onchange=e=>{if(anoL){map.removeLayer(anoL);anoL=null}const a=ANOS.find(x=>x[0]===e.target.value);const r=d.querySelector('input');r.hidden=!a;if(a){anoL=a[2]();anoL.setOpacity(r.value/100);anoL.addTo(map);if(e.target.value==='c2018'&&map.getZoom()<16)toast('Aproxime o mapa para ver a imagem de 2018.')}draw()};
+  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual (2025)</option>${ver?'':'<optgroup label="Relevo"><option value="lidar">Relevo LiDAR 2024 (curvas)</option></optgroup>'}<optgroup label="DGT (nacional)">${ANOS.filter(a=>a[0][0]==='d').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
+  d.querySelector('select').onchange=e=>{if(anoL){map.removeLayer(anoL);anoL=null}const a=e.target.value==='lidar'?['lidar','',lidarG]:ANOS.find(x=>x[0]===e.target.value);const r=d.querySelector('input');r.hidden=!a;if(a){anoL=a[2]();anoL.setOpacity(r.value/100);anoL.addTo(map);if(e.target.value==='lidar'&&!db.terrenos.some(t=>t.lidar))toast('Ainda não há relevo LiDAR para estes terrenos.');if(e.target.value==='c2018'&&map.getZoom()<16)toast('Aproxime o mapa para ver a imagem de 2018.')}draw()};
   d.querySelector('input').oninput=e=>{if(anoL)anoL.setOpacity(e.target.value/100)};
   return d};
 const pdm=(n,o=.6)=>new Esri(PDM+n+'/MapServer',{opacity:o,maxZoom:20,minZoom:11,attribution:'PDM © Município de Pombal'});
@@ -310,7 +311,7 @@ function ficha(t){
    ${vendaTxt(t)?`<dt>Venda</dt><dd><b>${esc(vendaTxt(t))}</b>${t.venda.obs?'<br>'+esc(t.venda.obs):''}</dd>`:''}
    ${t.avaliacao&&!ver?`<dt>Valor indicativo</dt><dd>${esc(t.avaliacao)} <span class="hint">(só aqui, não vai na partilha nem no PDF)</span></dd>`:''}
    ${t.acesso?`<dt>Acessos</dt><dd>${esc(t.acesso)}</dd>`:''}
-   ${t.relevo?`<dt>Relevo</dt><dd>${esc(t.relevo)}</dd>`:''}
+   ${t.relevo?`<dt>Relevo</dt><dd>${esc(t.relevo)}</dd>`:''}${t.vegetacao?`<dt>Vegetação</dt><dd>${esc(t.vegetacao)}</dd>`:''}
    ${t.fogo?`<dt>Incêndio</dt><dd>${esc(t.fogo)}</dd>`:''}
   </dl>
   <h3>Artigos matriciais</h3>
@@ -345,7 +346,7 @@ function bindFicha(t){
   $('shPdf').onclick=()=>imprimir({off:off(),viz:S('viz'),notas:S('notas')});
   const link=()=>{try{localStorage.setItem(KO,JSON.stringify(off()))}catch(e){}
     const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,ponto:t.ponto,cat:cat(t)};
-    for(const k of ['pdm','acesso','relevo','fogo','venda'])if(S(k))o[k]=t[k];
+    for(const k of ['pdm','acesso','relevo','vegetacao','fogo','venda'])if(S(k))o[k]=t[k];
     o.artigos=S('artigos')?t.artigos.map(({id,n,s,e,w,vpt,bupi,...a})=>({...a,...(S('viz')?{n,s,e,w}:{}),...(S('vpt')?{vpt}:{}),...(S('bupi')?{bupi}:{})})):[];
     if(!S('viz'))o.semViz=1;
     if(S('notas'))o.notas=t.notas;
@@ -409,7 +410,7 @@ function relatorio(t,o){
   <div>
   <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
   ${t.pdm&&S('pdm')?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div>
-  ${(t.acesso&&S('acesso'))||(t.relevo&&S('relevo'))||(t.fogo&&S('fogo'))?`<div class="blk"><h3>O local</h3>${t.acesso&&S('acesso')?`<p><b>Acessos:</b> ${esc(t.acesso)}</p>`:''}${t.relevo&&S('relevo')?`<p><b>Relevo:</b> ${esc(t.relevo)}</p>`:''}${t.fogo&&S('fogo')?`<p><b>Incêndio:</b> ${esc(t.fogo)}</p>`:''}</div>`:''}
+  ${(t.acesso&&S('acesso'))||(t.relevo&&S('relevo'))||(t.vegetacao&&S('vegetacao'))||(t.fogo&&S('fogo'))?`<div class="blk"><h3>O local</h3>${t.acesso&&S('acesso')?`<p><b>Acessos:</b> ${esc(t.acesso)}</p>`:''}${t.relevo&&S('relevo')?`<p><b>Relevo:</b> ${esc(t.relevo)}</p>`:''}${t.vegetacao&&S('vegetacao')?`<p><b>Vegetação:</b> ${esc(t.vegetacao)}</p>`:''}${t.fogo&&S('fogo')?`<p><b>Incêndio:</b> ${esc(t.fogo)}</p>`:''}</div>`:''}
   ${S('artigos')&&t.artigos.length?`<div class="blk"><h3>Artigos matriciais</h3>
   <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th>Quota</th><th class="n">Área do artigo</th>${S('vpt')?'<th class="n">VPT</th>':''}</tr>
   ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}${a.bupi&&S('bupi')?'<br><small>BUPi n.º '+a.bupi.proc+' ('+fmtA(a.bupi.area)+')</small>':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td>${esc(a.parte||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td>${S('vpt')?`<td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td>`:''}</tr>`).join('')}</table></div>`:''}
