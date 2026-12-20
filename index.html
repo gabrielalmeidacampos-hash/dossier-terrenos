@@ -75,6 +75,26 @@ body.imprimir .tot,body.imprimir #q,body.imprimir #lst,body.imprimir #det .row,b
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:2000}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#map{order:-1}aside{border-right:0;border-top:1px solid var(--line)}body.vl main{grid-template-rows:1fr}body.vl #map{display:none}body.vl.vm main{grid-template-rows:50vh 1fr}body.vl.vm #map{display:block}}
 .item{padding:14px 16px}.item strong{font-size:17px}
+@media(max-width:760px){
+body:not(.imprimir){height:auto;min-height:100vh;overflow:visible;display:block}
+body:not(.imprimir) main{display:flex;flex-direction:column}
+body:not(.imprimir) #map{height:46vh;min-height:260px;flex:none}
+body.vl:not(.vm) #map{display:none}
+body.vl.vm #map{height:55vh}
+aside{overflow:visible;padding:12px 14px 28px}
+header{padding:8px 14px;flex-wrap:nowrap}h1{font-size:19px}#bGeo{display:none}
+.tot{gap:14px;margin:0 0 8px}.tot b{font-size:22px}.tot span{font-size:12px}
+.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:8px -14px;padding:0 14px}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;min-height:36px}.chips .mapa{order:-1;margin-left:0;border-color:var(--brand);font-weight:600}
+.item{padding:11px 14px;margin:6px 0}.item strong{font-size:16px}
+h2{font-size:21px}
+dl{grid-template-columns:1fr;gap:0}dt{font-size:12.5px;margin-top:9px;text-transform:uppercase;letter-spacing:.03em}dd{font-size:15px}
+.row button,.row .btn{flex:1 1 auto}
+.grid2{grid-template-columns:1fr}
+.anoc{padding:4px}.anoc select{font-size:12px;max-width:118px}.anoc input{width:110px}
+.mleg{font-size:11px;padding:4px 6px;line-height:1.4}.mleg svg{width:18px}
+.lbl{font-size:10.5px;max-width:96px;padding:2px 5px}.nm{font-size:12px}
+.leaflet-control-layers-expanded{max-height:50vh;overflow:auto;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -307,7 +327,7 @@ function ficha(t){
 `;
 }
 function bindFicha(t){
-  $('bZoom').onclick=()=>draw(true);
+  $('bZoom').onclick=()=>{draw(true);scrollTo({top:0,behavior:'smooth'})};
   if($('bKml'))$('bKml').onclick=()=>{const k=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(t.nome)}</name><Style id="s"><LineStyle><color>ff596fff</color><width>3</width></LineStyle><PolyStyle><color>33596fff</color></PolyStyle></Style>${t.polys.map((p,i)=>`<Placemark><name>${esc(t.nome)}${t.polys.length>1?' '+(i+1):''}</name><styleUrl>#s</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...p,p[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}${t.artigos.filter(a=>a.bupi).map(a=>`<Placemark><name>BUPi ${esc(a.numero)}</name><Style><LineStyle><color>ff66d1ff</color><width>2</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...a.bupi.anel,a.bupi.anel[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`;
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}));a.download=(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'')+'.kml';document.body.append(a);a.click();a.remove()};
   if(ver){$('bPdf').onclick=()=>imprimir({viz:1,notas:1});
