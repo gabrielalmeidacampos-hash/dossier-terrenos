@@ -10,6 +10,13 @@ let db,ver=null;
 const S_=v=>v==null?'':String(v),N_=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 const PT_=p=>Array.isArray(p)&&N_(p[0])!==null&&N_(p[1])!==null?[N_(p[0]),N_(p[1])]:null;
 const RING_=r=>Array.isArray(r)?r.map(PT_).filter(Boolean):[];
+const FT_={m:'marco',d:'drone',o:'outra',marco:'marco',drone:'drone',outra:'outra'};
+function fRec(x){ // uma fotografia (da lista cifrada ou de um link de partilha): só os campos conhecidos
+  if(!x||typeof x!=='object'||!/^[0-9a-f]{16}$/.test(x.id)||!/^[A-Za-z0-9_-]{43}$/.test(x.k))return null;
+  const r={id:x.id,k:x.k,t:S_(x.t),tipo:FT_[x.tipo]||'outra'},v=S_(x.v).slice(0,12),tx=S_(x.txt).slice(0,300),d=S_(x.data).slice(0,20),ll=PT_(x.ll);
+  if(v)r.v=v;if(tx)r.txt=tx;if(d)r.data=d;if(ll&&Math.abs(ll[0])<=90&&Math.abs(ll[1])<=180)r.ll=ll;
+  for(const k of ['pr','alt','dir','w','h'])if(x[k]!=null&&N_(x[k])!==null)r[k]=N_(x[k]);
+  if(x.fonte==='gps'||x.fonte==='foto')r.fonte=x.fonte;if(x.em)r.em=S_(x.em).slice(0,30);return r}
 function limpa(o){
   if(!o||typeof o!=='object')return null;
   const t={id:'v',nome:S_(o.nome)};
@@ -24,6 +31,7 @@ function limpa(o){
     return r});
   if(o.semViz)t.semViz=1;
   if(Array.isArray(o.ocultar))t.ocultar=o.ocultar.filter(k=>typeof k==='string');
+  if(Array.isArray(o.fotos))t.fotos=o.fotos.slice(0,20).map(a=>Array.isArray(a)?fRec({id:a[0],k:a[1],t:'v',tipo:a[2],v:a[3],txt:a[4],data:a[5],ll:a.length>=8?[a[6],a[7]]:null}):null).filter(Boolean);
   return t;
 }
 if(location.hash.startsWith('#v=')){try{ver=limpa(b64d(location.hash.slice(3)))}catch(e){ver=null}}
@@ -42,7 +50,7 @@ async function carregar(){
     catch(e){msg=navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Recarregue a página daqui a pouco.';return}
     const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
     const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(f.iv)},key,bin(f.ct))));
-    db={terrenos:d.terrenos||[]};msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;aplicaAtual();
+    db={terrenos:d.terrenos||[]};fotosK=(d.fotos&&Array.isArray(d.fotos.chaves)?d.fotos.chaves:[]).filter(c=>c&&/^[\w-]{1,20}$/.test(c.id)&&/^[A-Za-z0-9_-]{43}$/.test(c.k));msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;aplicaAtual();
     if(copia||navigator.onLine===false)toast('Sem rede: está a ver a última versão guardada neste dispositivo.',6000);
   }catch(e){msg='Não foi possível abrir os dados. A chave deste dispositivo pode estar errada: abra de novo o link-chave.'}
 }
@@ -51,7 +59,7 @@ let selId=db.terrenos[0]?.id||null, q='', vista=ver?'t':'l';
 function aplicar(){document.body.classList.toggle('vl',vista==='l');render();map.invalidateSize();draw(true);scrollTo(0,0);$('side').scrollTop=0}
 function abrir(id){selId=id;if(vista!=='t')history.pushState({t:1},'');vista='t';aplicar()}
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!pr){map.invalidateSize();if(vista==='l'&&gpsW===null)draw(true)}},300)});
-addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
+addEventListener('popstate',()=>{if(!$('quadro').hidden||!$('fotoV').hidden)return;if(vista==='t'&&!ver){vista='l';aplicar()}}); // com uma janela aberta, voltar atrás só a fecha
 const cur=()=>db.terrenos.find(t=>t.id===selId);
 const centro=t=>t.polys.length?(c=>[c.lat,c.lng])(L.latLngBounds(t.polys.flat()).getCenter()):t.ponto||null;
 const CATS={florestal:['Pinhal / florestal','#7bc96f'],agricola:['Cultura / agrícola','#f4d35e'],urbano:['Urbano / casa','#c77dff']};
@@ -65,11 +73,11 @@ const vendaTxt=t=>{const v=t.venda;if(!v||!v.estado)return '';let s=v.estado;if(
 let fc='';
 const sem=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const textoT=t=>t._q||(t._q=sem([t.nome,t.freguesia,t.concelho,t.notas,t.pdm,...t.artigos.flatMap(a=>[a.tipo,a.numero,a.local,a.desc,a.n,a.s,a.e,a.w])].filter(Boolean).join(' ')));
-const OPC=[['mapa','Mapa de pormenor (satélite)'],['medidas','Vértices e medidas no mapa'],['loc','Mapa de localização'],['bupi','Limite BUPi'],['pdm','Enquadramento no PDM'],['acesso','Acessos'],['relevo','Relevo'],['vegetacao','Árvores / vegetação'],['fogo','Risco de incêndio'],['venda','Preço / estado de venda'],['artigos','Artigos matriciais'],['vpt','Valor patrimonial (VPT)'],['viz','Nomes dos vizinhos'],['vert','Tabelas de vértices e lados'],['chegar','Coordenadas / como chegar'],['notas','Notas']];
-const ESSENC=['mapa','medidas','loc','pdm','acesso','artigos'];
+const OPC=[['mapa','Mapa de pormenor (satélite)'],['medidas','Vértices e medidas no mapa'],['loc','Mapa de localização'],['bupi','Limite BUPi'],['pdm','Enquadramento no PDM'],['acesso','Acessos'],['relevo','Relevo'],['vegetacao','Árvores / vegetação'],['fogo','Risco de incêndio'],['venda','Preço / estado de venda'],['artigos','Artigos matriciais'],['vpt','Valor patrimonial (VPT)'],['viz','Nomes dos vizinhos'],['vert','Tabelas de vértices e lados'],['chegar','Coordenadas / como chegar'],['fotos','Fotografias'],['notas','Notas']];
+const ESSENC=['mapa','medidas','loc','pdm','acesso','artigos','fotos'];
 const KO='dossierTerrenos.pdfOff';
 const offG=()=>{try{const v=JSON.parse(localStorage.getItem(KO));if(Array.isArray(v))return v}catch(e){}return ['notas']};
-const temOpc=(t,k)=>({mapa:t.polys.length||t.ponto,medidas:t.polys.length,loc:t.polys.length||t.ponto,bupi:t.artigos.some(a=>a.bupi),pdm:t.pdm,acesso:t.acesso,relevo:t.relevo,vegetacao:t.vegetacao,fogo:t.fogo,venda:t.venda&&t.venda.estado,artigos:t.artigos.length,vpt:t.artigos.some(a=>a.vpt),viz:t.artigos.some(a=>DIRS.some(([d])=>a[d])),vert:t.polys.length,chegar:t.polys.length,notas:t.notas})[k];
+const temOpc=(t,k)=>({mapa:t.polys.length||t.ponto,medidas:t.polys.length,loc:t.polys.length||t.ponto,bupi:t.artigos.some(a=>a.bupi),pdm:t.pdm,acesso:t.acesso,relevo:t.relevo,vegetacao:t.vegetacao,fogo:t.fogo,venda:t.venda&&t.venda.estado,artigos:t.artigos.length,vpt:t.artigos.some(a=>a.vpt),viz:t.artigos.some(a=>DIRS.some(([d])=>a[d])),vert:t.polys.length,chegar:t.polys.length,fotos:fotosDe(t).length,notas:t.notas})[k];
 
 const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
 const ESRI_SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -152,6 +160,7 @@ function draw(fit){legenda();if(fit)gpsSeg=false;
     }
     if(t.ponto&&!t.polys.length){const mk=L.circleMarker(t.ponto,{radius:sel?10:7,color:sel?'#ff6f59':'#e6f5c8',weight:3,fillOpacity:.35}).addTo(layer);mk.on('click',()=>{if(!rg)abrir(t.id)});mk.bindTooltip(esc(t.nome));if(sel&&!pr)L.tooltip({permanent:true,direction:'top',offset:[0,-10],className:'lbl nm'}).setLatLng(t.ponto).setContent(esc(t.nome)).addTo(layer)}
     if(sel)for(const a of t.artigos)if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2,dashArray:'6 6',fill:false,interactive:false}).addTo(layer);
+    if(sel&&!pr)for(const r of fotosDe(t))if(r.ll){const mk=L.marker(r.ll,{icon:L.divIcon({className:'fmk',html:fIco(r),iconSize:[28,28],iconAnchor:[14,14]}),keyboard:false,title:fTit(r)}).addTo(layer);mk.on('click',()=>{if(!rg)abreFoto(t,r.id)})}
     if(sel&&t.polys.length){
       const b=L.latLngBounds(t.polys.flat());
       if(!pr)L.tooltip({permanent:true,direction:'center',className:'lbl nm'}).setLatLng(b.getCenter()).setContent(esc(t.nome)).addTo(layer);
@@ -210,6 +219,7 @@ function ficha(t){
    ${t.relevo?`<dt>Relevo</dt><dd>${esc(t.relevo)}</dd>`:''}${t.vegetacao?`<dt>Vegetação</dt><dd>${esc(t.vegetacao)}</dd>`:''}
    ${t.fogo?`<dt>Incêndio</dt><dd>${esc(t.fogo)}</dd>`:''}
   </dl>
+  <div id="fSec">${fotosH(t)}</div>
   <h3>Artigos matriciais</h3>
   ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
    ${a.bupi?`<div class="hint"><span style="color:#ffd166">┅</span> BUPi: processo n.º ${esc(a.bupi.proc)}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)${t.verif?`, confirmado a ${dataPT(t.verif)}`:''}</div>`:''}
@@ -221,7 +231,7 @@ function ficha(t){
   <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div>${navF(t)}<p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>${navF(t)}
   ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
-   <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.</p>
+   <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.${fotosDe(t).length?' As fotografias vão cifradas: o link leva só as chaves das fotos deste terreno.':''}${fFila.some(x=>x.op==='add'&&x.rec.t===t.id)?' As fotos ainda por enviar não vão no link.':''}</p>
    <p style="margin:8px 0 2px;font-weight:600">O que incluir</p><p class="hint" style="margin:0 0 4px">Vale para o PDF e para o link (no link o mapa aparece sempre). O valor indicativo nunca vai.</p>
    <div class="opc">${OPC.filter(([k])=>temOpc(t,k)).map(([k,n])=>`<label><input type="checkbox" data-o="${k}" ${offG().includes(k)?'':'checked'}> ${n}</label>`).join('')}</div>
    <div class="row" style="margin:2px 0 0"><button id="shTodos" type="button">Marcar tudo</button><button id="shMin" type="button">Só o essencial</button></div>
@@ -231,6 +241,7 @@ function ficha(t){
 `;
 }
 function bindFicha(t){
+  bindFotos(t);
   $('bZoom').onclick=()=>{draw(true);scrollTo({top:0,behavior:'smooth'})};
   if($('bKml'))$('bKml').onclick=()=>{const k=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(t.nome)}</name><Style id="s"><LineStyle><color>ff596fff</color><width>3</width></LineStyle><PolyStyle><color>33596fff</color></PolyStyle></Style>${t.polys.map((p,i)=>`<Placemark><name>${esc(t.nome)}${t.polys.length>1?' '+(i+1):''}</name><styleUrl>#s</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...p,p[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}${t.artigos.filter(a=>a.bupi).map(a=>`<Placemark><name>BUPi ${esc(a.numero)}</name><Style><LineStyle><color>ff66d1ff</color><width>2</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...a.bupi.anel,a.bupi.anel[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`;
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}));a.download=(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'')+'.kml';document.body.append(a);a.click();a.remove()};
@@ -246,6 +257,7 @@ function bindFicha(t){
     o.artigos=S('artigos')?t.artigos.map(({id,n,s,e,w,vpt,bupi,...a})=>({...a,...(S('viz')?{n,s,e,w}:{}),...(S('vpt')?{vpt}:{}),...(S('bupi')?{bupi}:{})})):[];
     if(!S('viz'))o.semViz=1;
     if(S('notas'))o.notas=t.notas;
+    if(S('fotos')){const fs=fotosDe(t).filter(r=>!r.fila).slice(0,12);if(fs.length)o.fotos=fs.map(r=>[r.id,r.k,r.tipo[0],r.v||'',r.txt||'',(r.data||'').slice(0,10),...(r.ll?[+r.ll[0].toFixed(6),+r.ll[1].toFixed(6)]:[])])}
     const oc=off().filter(k=>['mapa','medidas','loc','vert','chegar','vpt','bupi'].includes(k));if(oc.length)o.ocultar=oc;
     const u=location.href.split('#')[0]+'#v='+b64e(o);$('shLink').value=u;$('shWa').href='https://wa.me/?text='+encodeURIComponent(`Terreno ${t.nome}: ${u}`)};
   $('bShare').onclick=()=>{$('cShare').hidden=!$('cShare').hidden;link()};
@@ -270,6 +282,7 @@ function relatorio(t,o){
   const c=!all.length&&t.ponto?t.ponto:all.length?[all.reduce((s,p)=>s+p[0],0)/all.length,all.reduce((s,p)=>s+p[1],0)/all.length]:null;
   const hoje=`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
   const vert=t.polys.flatMap((p,ri)=>p.map((x,j)=>`<tr><td>${pnome(t,ri,j)}</td><td>${dms(x[0],'N','S')}</td><td>${dms(x[1],'E','O')}</td></tr>`)).join('');
+  const fts=S('fotos')?fotosDe(t).slice(0,16):[];
   const lados=t.polys.flatMap((p,ri)=>p.map((x,j)=>{const n=p[(j+1)%p.length],b=rumo(x,n);return `<tr><td>${pnome(t,ri,j)} → ${pnome(t,ri,(j+1)%p.length)}</td><td class="n">${fmtM(dist(x,n))}</td><td>${ROSA[Math.round(b/22.5)%16]} (${Math.round(b)}°)</td></tr>`})).join('');
   return `<h2>${esc(t.nome)}</h2>
   <p class="sub">${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', '))}${t.artigos.length?' · artigo(s) '+t.artigos.map(a=>esc(a.numero)).join(' + '):''}${S('venda')&&vendaTxt(t)?' · <b>'+esc(vendaTxt(t))+'</b>':''}</p>
@@ -280,6 +293,7 @@ function relatorio(t,o){
   <div class="kp"><div><b>${ad?fmtA(ad):'—'}</b><span>área do polígono</span></div><div><b>${ar?fmtA(ar):'—'}</b><span>área total dos artigos (caderneta)</span></div><div><b>${ad?fmtM(perim(t)).replace(',00',''):'—'}</b><span>perímetro</span></div><div><b>${all.length}</b><span>vértices</span></div></div>
   ${t.pdm&&S('pdm')?`<h3>Enquadramento no PDM</h3><p>${esc(t.pdm)}</p>`:''}</div>
   ${(t.acesso&&S('acesso'))||(t.relevo&&S('relevo'))||(t.vegetacao&&S('vegetacao'))||(t.fogo&&S('fogo'))?`<div class="blk"><h3>O local</h3>${t.acesso&&S('acesso')?`<p><b>Acessos:</b> ${esc(t.acesso)}</p>`:''}${t.relevo&&S('relevo')?`<p><b>Relevo:</b> ${esc(t.relevo)}</p>`:''}${t.vegetacao&&S('vegetacao')?`<p><b>Vegetação:</b> ${esc(t.vegetacao)}</p>`:''}${t.fogo&&S('fogo')?`<p><b>Incêndio:</b> ${esc(t.fogo)}</p>`:''}</div>`:''}
+  ${fts.length?`<h3>Fotografias</h3><div class="fot">${fts.map(r=>`<figure class="${r.tipo==='drone'?'lg':''}"><img data-fp="${esc(r.id)}" alt="${esc(fTit(r))}"><figcaption><b>${esc(fTit(r))}</b>${r.data?' · '+esc(dataF(r.data).slice(0,10)):''}${r.txt?' · '+esc(r.txt):''}</figcaption></figure>`).join('')}</div>`:''}
   ${S('artigos')&&t.artigos.length?`<div class="blk"><h3>Artigos matriciais</h3>
   <table><tr><th>Artigo</th><th>Freguesia / local</th><th>Descrição</th><th>Quota</th><th class="n">Área do artigo</th>${S('vpt')?'<th class="n">VPT</th>':''}</tr>
   ${t.artigos.map(a=>`<tr><td>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' (secção '+esc(a.seccao)+')':''}${a.bupi&&S('bupi')?'<br><small>BUPi n.º '+esc(a.bupi.proc)+' ('+fmtA(a.bupi.area)+')</small>':''}</td><td>${esc([a.freguesia,a.local].filter(Boolean).join(' · ')||'—')}</td><td>${esc([a.desc,a.ano&&'inscrito em '+a.ano].filter(Boolean).join(', ')||'—')}</td><td>${esc(a.parte||'—')}</td><td class="n">${a.area?fmtA(num(a.area)):'—'}</td>${S('vpt')?`<td class="n">${a.vpt?esc(a.vpt)+' €':'—'}</td>`:''}</tr>`).join('')}</table></div>`:''}
@@ -338,7 +352,10 @@ async function imprimir(o){
     L.control.scale({imperial:false}).addTo(m2);
     espere.push(espera(s2));}
   }
+  if(S('fotos'))for(const im of document.querySelectorAll('#rel img[data-fp]')){const r=fotosDe(t).find(x=>x.id===im.dataset.fp);
+    espere.push((r?fotoPDF(r):Promise.reject(new Error('foto'))).then(u=>{im.src=u;return im.decode().catch(()=>{})}).catch(()=>{const f=im.closest('figure');if(f)f.remove()}))}
   await Promise.all(espere);
+  const fo=document.querySelector('#rel .fot');if(fo&&!fo.children.length){fo.previousElementSibling.remove();fo.remove()}
   const fim=()=>{if(!pr)return;pr=null;document.body.classList.remove('imprimir');pMaps.forEach(m=>m.remove());pMaps=[];h.textContent=h0;document.title=ver?'Terreno '+ver.nome:'Dossier de Terrenos';render();map.invalidateSize();draw(true)};
   addEventListener('afterprint',fim,{once:true});
   try{window.print()}catch(e){toast('Use o menu do navegador: Imprimir > Guardar como PDF.')}
@@ -366,7 +383,7 @@ function perto(p,t){ // limite e vértice do terreno mais próximos de p, num pl
 }
 const dT=(p,t)=>t.polys.length?(dentroT(p,t)?0:perto(p,t).lim.d):t.ponto?dist(p,t.ponto):Infinity;
 const gpsC=L.control({position:'bottomleft'});
-gpsC.onAdd=()=>{const d=L.DomUtil.create('div','gpsb');d.innerHTML='<div class="gtx"></div><div class="gbt"><span class="gac"></span><button type="button" class="gab" hidden>Abrir ficha</button><button type="button" class="gx">Desligar</button></div>';
+gpsC.onAdd=()=>{const d=L.DomUtil.create('div','gpsb');d.innerHTML='<div class="gtx"></div><div class="gbt"><span class="gac"></span><button type="button" class="gfm" hidden></button><button type="button" class="gab" hidden>Abrir ficha</button><button type="button" class="gx">Desligar</button></div>';
   L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
   d.querySelector('.gab').onclick=()=>{if(gpsAlvo)abrir(gpsAlvo)};d.querySelector('.gx').onclick=gpsDesliga;return d};
 const gpsB=L.control({position:'topleft'});
@@ -400,7 +417,7 @@ function gpsInfo(){
   const p=gpsP.p,acc=gpsP.acc,sel=vista==='t'&&cur(),com=db.terrenos.filter(t=>t.polys.length||t.ponto);
   const den=com.find(t=>t.polys.length&&dentroT(p,t));
   const alvo=sel&&(sel.polys.length||sel.ponto)?sel:den||com.reduce((m,t)=>!m||dT(p,t)<dT(p,m)?t:m,null);
-  let h,ir=null;gpsAlvo=null;
+  let h,ir=null,fm=null;gpsAlvo=null;
   if(!alvo)h='Ainda não há terrenos com localização.';
   else{
     const nm=`<b>${esc(alvo.nome)}</b>`,este=alvo===sel;
@@ -408,6 +425,7 @@ function gpsInfo(){
       if(inn)h=`Está dentro ${este?'deste terreno':'de '+nm}. O limite mais perto fica a ${fmtD(z.lim.d)}, para ${dirTxt(z.lim.b)}.`;
       else{h=(este?'Está fora deste terreno. O limite fica':`Terreno mais perto: ${nm}. O limite fica`)+` a ${fmtD(z.lim.d)}, para ${dirTxt(z.lim.b)}.`;ir=z.lim.ll}
       if(inn||z.lim.d<100)h+=` Vértice mais perto: ${z.vt.n}, a ${fmtD(z.vt.d)}, para ${dirTxt(z.vt.b)}.`;
+      if(!ver&&fotosK.length&&z.vt.d<=Math.max(25,acc))fm={t:alvo.id,v:z.vt.n};
       if(z.lim.d<acc)h+=' <i>Está mais perto do limite do que a precisão do GPS: pode estar do outro lado.</i>';
     }else{const d=dist(p,alvo.ponto);
       if(d<=Math.max(30,acc))h=`Está no local ${este?'deste terreno':'de '+nm}.`;
@@ -416,6 +434,7 @@ function gpsInfo(){
   }
   gpsTx(h,`GPS ±${fmtD(acc)}${acc>30?': ainda pouco preciso, espere uns segundos ao ar livre':''}`);
   const ab=gpsC.getContainer()&&gpsC.getContainer().querySelector('.gab');if(ab)ab.hidden=!gpsAlvo;
+  const fb=gpsC.getContainer()&&gpsC.getContainer().querySelector('.gfm');if(fb){fb.hidden=!fm;if(fm){fb.innerHTML=`${CAM} Fotografar o marco ${esc(fm.v)}`;fb.onclick=()=>escolheFotos({t:fm.t,tipo:'marco',v:fm.v,cam:true})}}
   if(ir&&dist(p,ir)<5000){if(gpsLin)gpsLin.setLatLngs([p,ir]);else gpsLin=L.polyline([p,ir],{pane:'gps',color:'#4da3ff',weight:2.5,dashArray:'5 7',interactive:false}).addTo(gpsL)}
   else if(gpsLin){gpsL.removeLayer(gpsLin);gpsLin=null}
 }
@@ -578,6 +597,281 @@ async function verificar(){if(atzCorre)return;atzCorre=true;const P=h=>{const e=
     render();draw();
   }catch(e){P('<b>A verificação falhou.</b> Tente de novo daqui a pouco.')}
   finally{atzCorre=false}}
+// ---- fotografias de cada terreno (marcos, drone) ----
+// As fotos vão cifradas para um repositório público próprio no GitHub (dossier-fotos): sem a chave não se veem.
+// Cada foto tem a sua chave; a lista das fotos (i.enc) vai cifrada com a chave das fotos, que está dentro do
+// dossier (dados.enc). Um link de partilha leva só as chaves das fotos desse terreno.
+// Só envia fotos o aparelho com a chave de acesso do GitHub (fica só nesse aparelho). Até lá, ou sem rede,
+// as fotos ficam guardadas neste aparelho (IndexedDB), já cifradas, e aparecem logo na ficha.
+const DONO=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'gabrielalmeidacampos-hash';
+const FRAW=`https://raw.githubusercontent.com/${DONO}/dossier-fotos/main/`,FAPI=`https://api.github.com/repos/${DONO}/dossier-fotos`,APPAPI=`https://api.github.com/repos/${DONO}/dossier-terrenos`;
+const KG='dossierTerrenos.gh',KI='dossierTerrenos.fotosI';
+const FTN={marco:'Marco do terreno',drone:'Foto de drone',outra:'Outra fotografia'};
+const CAM='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+let fotosK=[],fIdx={v:1,rev:0,fotos:[]},fFila=[],fEnvia=false,fErro='';
+const ghT=()=>{try{return localStorage.getItem(KG)||''}catch(e){return ''}};
+const b64u=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const b64B=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(new Blob([b]))});
+const hexA=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const aesK=(k,u)=>crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,u);
+async function cifraB(k,dados){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesK(k,['encrypt']),dados)),o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return o}
+async function decifraB(k,buf){const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12)},await aesK(k,['decrypt']),u.subarray(12))}
+async function idxCifra(o){const c=fotosK[0],iv=crypto.getRandomValues(new Uint8Array(12));
+  return JSON.stringify({v:1,kid:c.id,iv:b64u(iv),ct:b64u(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesK(c.k,['encrypt']),new TextEncoder().encode(JSON.stringify(o)))))})}
+async function idxDecifra(s){const e=JSON.parse(s),c=fotosK.find(x=>x.id===e.kid);if(!c)throw new Error('chave das fotos');
+  const o=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(e.iv)},await aesK(c.k,['decrypt']),bin(e.ct))));
+  return {v:1,rev:N_(o.rev)||0,fotos:(Array.isArray(o.fotos)?o.fotos:[]).map(fRec).filter(Boolean)}}
+// fila deste aparelho: fotos novas (já cifradas), alterações e apagamentos ainda por enviar
+const fDB=()=>new Promise((ok,no)=>{const q=indexedDB.open('dossierFotos',1);q.onupgradeneeded=()=>q.result.createObjectStore('fila',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+async function filaOp(modo,f){const b=await fDB();return new Promise((ok,no)=>{const tx=b.transaction('fila',modo);let r;const q=f(tx.objectStore('fila'));if(q)q.onsuccess=()=>{r=q.result};tx.oncomplete=()=>{b.close();ok(r)};tx.onerror=tx.onabort=()=>{b.close();no(tx.error)}})}
+const filaLer=()=>filaOp('readonly',s=>s.getAll()).then(l=>l||[]).catch(()=>[]);
+const filaPor=x=>filaOp('readwrite',s=>s.put(x));
+const filaTira=id=>filaOp('readwrite',s=>s.delete(id));
+const vN=v=>{const m=/^(?:([A-Z])-)?P(\d+)$/.exec(v||'');return m?(m[1]?m[1].charCodeAt(0)-64:0)*1e4+ +m[2]:1e9};
+const ORD={drone:0,marco:1,outra:2};
+const ordemF=(a,b)=>ORD[a.tipo]-ORD[b.tipo]||(a.tipo==='marco'?vN(a.v)-vN(b.v):0)||String(a.data||'').localeCompare(String(b.data||''));
+function fotosTodas(){const m=new Map(fIdx.fotos.map(r=>[r.id,{...r}]));
+  for(const q of fFila){if(q.op==='add')m.set(q.fid,{...q.rec,fila:1});else if(q.op==='edit'){const r=m.get(q.fid);if(r){Object.assign(r,q.campos);for(const k in q.campos)if(q.campos[k]==='')delete r[k]}}else if(q.op==='del')m.delete(q.fid)}
+  return [...m.values()]}
+const fotosDe=t=>(ver?(t.fotos||[]):fotosTodas().filter(r=>r.t===t.id)).slice().sort(ordemF);
+const fIco=r=>`<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">${r.tipo==='drone'&&r.dir!=null?`<path transform="rotate(${Math.round(r.dir)} 14 14)" d="M14 0 19 8H9z" fill="#ffd166" stroke="#10201a" stroke-width="1"/>`:''}<circle cx="14" cy="14" r="9.5" fill="${r.tipo==='marco'?'#ff6f59':r.tipo==='drone'?'#00463c':'#2b6cb0'}" stroke="#fff" stroke-width="2"/><path d="M9 11.5h2.3l1.2-1.7h3l1.2 1.7H19v6.2H9z" fill="#fff"/><circle cx="14" cy="14.6" r="1.7" fill="${r.tipo==='marco'?'#ff6f59':r.tipo==='drone'?'#00463c':'#2b6cb0'}"/></svg>`;
+const fTit=r=>r.tipo==='marco'?(r.v?'Marco '+r.v:'Marco'):r.tipo==='drone'?'Foto de drone':'Fotografia';
+const dataF=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d:\d\d))?/.exec(d||'');return m?`${m[3]}-${m[2]}-${m[1]}${m[4]?' '+m[4]:''}`:''};
+const dLoc=ms=>{const d=new Date(ms),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`};
+const vertsT=t=>t.polys.flatMap((p,ri)=>p.map((x,j)=>({n:pnome(t,ri,j),ll:x})));
+const fNome=(t,r)=>`${(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'').trim()} - ${fTit(r)}${r.data?' '+r.data.slice(0,10):''}.jpg`;
+// imagens: pequena (p) para as miniaturas, grande (g) para ver; decifradas só aqui, na memória
+const fURL=new Map();
+function fotoURL(r,q){const ch=r.id+q;if(fURL.has(ch))return fURL.get(ch);
+  const p=(async()=>{const fq=fFila.find(x=>x.op==='add'&&x.fid===r.id);let buf;
+    if(fq)buf=q==='p'?fq.thumb:fq.full;
+    else{const x=await fetch(FRAW+'f/'+r.id+(q==='p'?'.p':'')+'.enc');if(!x.ok)throw new Error('HTTP '+x.status);buf=await x.arrayBuffer()}
+    return URL.createObjectURL(new Blob([await decifraB(r.k,buf)],{type:'image/jpeg'}))})();
+  fURL.set(ch,p);p.catch(()=>fURL.delete(ch));return p}
+function fotoPDF(r){const ch=r.id+'d';if(fURL.has(ch))return fURL.get(ch);
+  const p=(async()=>{const im=new Image();im.src=await fotoURL(r,'g');await im.decode();
+    const s=Math.min(1,1100/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);
+    const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(im,0,0,c.width,c.height);
+    return URL.createObjectURL(await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('jpeg')),'image/jpeg',.8)))})();
+  fURL.set(ch,p);p.catch(()=>fURL.delete(ch));return p}
+async function fotosCarregar(){
+  if(ver||!fotosK.length)return;
+  fFila=await filaLer();
+  let s=null,loc=null,rem=null,env=null;try{s=localStorage.getItem(KI)}catch(e){}
+  if(s)try{loc=await idxDecifra(s)}catch(e){}
+  try{let r=null;const tk=ghT();
+    // com a chave do GitHub lê-se pela API (sempre a versão acabada de enviar); sem ela, pelo raw (pode atrasar uns minutos)
+    if(tk&&navigator.onLine!==false)try{r=await fetch(FAPI+'/contents/i.enc',{cache:'no-store',headers:{Authorization:'Bearer '+tk,Accept:'application/vnd.github.raw'}});if(r.status===401)fErro='a chave de acesso do GitHub já não é válida (pode ter sido apagada).';if(!r.ok&&r.status!==404)r=null}catch(e){r=null}
+    if(!r)r=await fetch(FRAW+'i.enc',{cache:'no-cache'});
+    if(r.ok){env=await r.text();rem=await idxDecifra(env)}else if(r.status===404)rem={v:1,rev:0,fotos:[]}}catch(e){}
+  const o=rem&&(!loc||rem.rev>=loc.rev)?rem:loc;
+  if(o){fIdx=o;if(o===rem&&env)try{localStorage.setItem(KI,env)}catch(e){}}
+  fRefaz();fotosEnviar()}
+function fRefaz(){if(pr)return;const t=vista==='t'&&cur();if(t&&$('fSec')){$('fSec').innerHTML=fotosH(t);bindFotos(t)}draw()}
+function fEstado(t){const nt=fFila.filter(x=>x.op==='add'&&x.rec.t===t.id).length,na=fFila.filter(x=>x.op==='add').length;
+  if(!ghT())return `${nt?plT(nt,'foto guardada','fotos guardadas')+' só neste aparelho. ':''}Para as fotos ficarem no dossier e aparecerem nos outros telemóveis com a chave, ligue a app ao GitHub (faz-se uma vez). <button type="button" class="lnk" id="bGh">Ligar ao GitHub</button>`;
+  if(fEnvia)return 'A enviar as fotos para o dossier…';
+  if(fErro)return `As fotos ainda não foram enviadas: ${esc(fErro)} <button type="button" class="lnk" id="bGh">Ligação ao GitHub</button>`;
+  if(fFila.length){const x=na?plT(na,'foto por enviar','fotos por enviar'):'Alterações por enviar';return navigator.onLine===false?`${x}: ${na===1?'vai':'vão'} quando houver rede.`:x+'.'}
+  return 'As fotos ficam no dossier, cifradas, e aparecem em todos os telemóveis com a chave.'}
+function fEst(){const t=vista==='t'&&cur(),e=$('fEst');if(t&&e){e.innerHTML=fEstado(t);if($('bGh'))$('bGh').onclick=abreGh}}
+function fotosH(t){const fs=fotosDe(t),dono=!ver&&fotosK.length>0;
+  if(!fs.length&&!dono)return '';
+  return `<h3>Fotografias${fs.length?` <span class="hint">(${fs.length})</span>`:''}</h3>
+  ${fs.length?`<div class="fgal">${fs.map(r=>`<button type="button" class="fth" data-f="${esc(r.id)}" aria-label="${esc(fTit(r))}"><img alt="" data-fi="${esc(r.id)}">${r.tipo!=='outra'?`<span class="ftag">${esc(r.tipo==='marco'?(r.v||'Marco'):'Drone')}</span>`:''}${r.fila?'<span class="fq">por enviar</span>':''}</button>`).join('')}</div>`:'<p class="hint">Ainda sem fotografias. Junte fotos dos marcos (ficam com a posição do GPS) ou fotos de drone.</p>'}
+  ${dono?`<div class="row fbt">${t.polys.length?`<button type="button" id="bFotoM">${CAM} Fotografar marco</button>`:''}<button type="button" id="bFotoA">${t.polys.length?'Juntar fotos (galeria, drone)':CAM+' Juntar fotos'}</button></div><p class="hint" id="fEst">${fEstado(t)}</p>`:''}`}
+function bindFotos(t){const s=$('fSec');if(!s)return;
+  const fs=fotosDe(t);
+  s.querySelectorAll('img[data-fi]').forEach(im=>{const r=fs.find(x=>x.id===im.dataset.fi);if(r)fotoURL(r,'p').then(u=>{im.src=u}).catch(()=>im.parentNode.classList.add('ferr'))});
+  s.querySelectorAll('.fth').forEach(b=>b.onclick=()=>abreFoto(t,b.dataset.f));
+  if($('bFotoM'))$('bFotoM').onclick=()=>escolheFotos({t:t.id,tipo:'marco',cam:true});
+  if($('bFotoA'))$('bFotoA').onclick=()=>escolheFotos({t:t.id});
+  if($('bGh'))$('bGh').onclick=abreGh}
+// ler a data, a posição e os dados do drone guardados dentro da foto (EXIF e XMP)
+function exif(buf){const o={};try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return o;let p=2;
+  while(p+4<=v.byteLength){const m=v.getUint16(p);if((m&0xFF00)!==0xFF00)break;const mk=m&0xFF;if(mk===0xD9||mk===0xDA)break;const len=v.getUint16(p+2);
+    if(mk>=0xC0&&mk<=0xCF&&mk!==0xC4&&mk!==0xC8&&mk!==0xCC){o.h=v.getUint16(p+5);o.w=v.getUint16(p+7)}
+    else if(mk===0xE1){const s=p+4;if(v.getUint32(s)===0x45786966)tiff(v,s+6,o);
+      else{const t=new TextDecoder().decode(new Uint8Array(buf,s,Math.max(0,Math.min(len-2,v.byteLength-s))));if(t.startsWith('http://ns.adobe.com/xap/1.0/'))xmp(t,o)}}
+    p+=2+len}}catch(e){}return o}
+function tiff(v,b,o){const le=v.getUint16(b)===0x4949,u16=x=>v.getUint16(x,le),u32=x=>v.getUint32(x,le),rat=x=>{const d=u32(x+4);return d?u32(x)/d:0};
+  const ifd=(off,f)=>{const n=u16(b+off);for(let i=0;i<n;i++){const e=b+off+2+i*12;f(u16(e),u32(e+4),e+8)}};
+  const str=(c,vo)=>{const at=c>4?b+u32(vo):vo;let s='';for(let i=0;i<c;i++){const x=v.getUint8(at+i);if(!x)break;s+=String.fromCharCode(x)}return s.trim()};
+  let gp=0,ex=0;
+  ifd(u32(b+4),(tg,c,vo)=>{if(tg===0x010F)o.make=str(c,vo);else if(tg===0x0110)o.model=str(c,vo);else if(tg===0x0112)o.ori=u16(vo);else if(tg===0x8825)gp=u32(vo);else if(tg===0x8769)ex=u32(vo)});
+  if(ex)ifd(ex,(tg,c,vo)=>{if(tg===0x9003)o.data=str(c,vo)});
+  if(gp){const g={};ifd(gp,(tg,c,vo)=>{if(tg===1||tg===3)g[tg]=String.fromCharCode(v.getUint8(vo));else if(tg===5)g[5]=v.getUint8(vo);else if(tg===2||tg===4){const a=b+u32(vo);g[tg]=rat(a)+rat(a+8)/60+rat(a+16)/3600}else if(tg===6||tg===0x11)g[tg]=rat(b+u32(vo))});
+    if(g[2]!=null&&g[4]!=null&&(g[2]||g[4])){o.lat=g[2]*(g[1]==='S'?-1:1);o.lon=g[4]*(g[3]==='W'?-1:1)}
+    if(g[0x11]!=null)o.dir=g[0x11]}}
+function xmp(t,o){const g=n=>{const m=new RegExp('drone-dji:'+n+'(?:="([^"]*)"|>([^<]*)<)').exec(t);return m?parseFloat(m[1]??m[2]):NaN};
+  if(!/drone-dji:/.test(t))return;
+  const la=g('GpsLatitude'),lo=Number.isFinite(g('GpsLongitude'))?g('GpsLongitude'):g('GpsLongtitude');
+  if(o.lat==null&&Number.isFinite(la)&&Number.isFinite(lo)&&(la||lo)){o.lat=la;o.lon=lo}
+  o.dj={alt:g('RelativeAltitude'),yaw:Number.isFinite(g('GimbalYawDegree'))?g('GimbalYawDegree'):g('FlightYawDegree'),pitch:g('GimbalPitchDegree')}}
+// reduzir no próprio aparelho (máx. 2048 px; miniatura 360 px), rodada como deve ser; sai sem os dados EXIF
+async function reduz(f,ex){const M=2048,rot=ex.ori>=5&&ex.ori<=8,W=rot?ex.h:ex.w,H=rot?ex.w:ex.h;let b=null;
+  if(W&&H&&Math.max(W,H)>M){const s=M/Math.max(W,H);try{b=await createImageBitmap(f,{resizeWidth:Math.round(W*s),resizeHeight:Math.round(H*s),resizeQuality:'high',imageOrientation:'from-image'})}catch(e){b=null}}
+  if(!b)b=await createImageBitmap(f);
+  let w=b.width,h=b.height;const s=Math.min(1,M/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(b,0,0,w,h);if(b.close)b.close();
+  const jpg=(cv,q)=>new Promise((ok,no)=>cv.toBlob(x=>x?ok(x):no(new Error('jpeg')),'image/jpeg',q));
+  const s2=Math.min(1,360/Math.max(w,h)),c2=document.createElement('canvas');c2.width=Math.round(w*s2);c2.height=Math.round(h*s2);const g2=c2.getContext('2d');g2.imageSmoothingQuality='high';g2.drawImage(c,0,0,c2.width,c2.height);
+  return {full:await jpg(c,.82),thumb:await jpg(c2,.72),w,h}}
+async function prepFoto(f,o){const buf=await f.arrayBuffer(),ex=exif(buf),r=await reduz(f,ex);
+  const dm=/^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d)/.exec(ex.data||'');
+  const it={...r,u:URL.createObjectURL(r.thumb),data:dm&&+dm[1]>1990?`${dm[1]}-${dm[2]}-${dm[3]}T${dm[4]}`:dLoc(f.lastModified||Date.now())};
+  if(ex.lat!=null&&Math.abs(ex.lat)<=90&&Math.abs(ex.lon)<=180){it.ll=[+ex.lat.toFixed(7),+ex.lon.toFixed(7)];it.fonte='foto'}
+  if(ex.dj){if(Number.isFinite(ex.dj.alt))it.alt=+ex.dj.alt.toFixed(1);if(Number.isFinite(ex.dj.yaw))it.dir=Math.round((ex.dj.yaw%360+360)%360)}else if(ex.dir!=null)it.dir=Math.round(ex.dir);
+  it.tipo=o.tipo||(ex.dj||/\b(dji|autel|parrot|skydio|hubsan|fimi|potensic)\b/i.test(ex.make||'')?'drone':'outra');
+  return it}
+const posAgora=()=>new Promise(ok=>{if(!navigator.geolocation||!window.isSecureContext)return ok(null);
+  navigator.geolocation.getCurrentPosition(x=>ok({p:[x.coords.latitude,x.coords.longitude],acc:x.coords.accuracy||0}),()=>ok(null),{enableHighAccuracy:true,timeout:30000,maximumAge:15000})});
+function escolheFotos(o){document.querySelectorAll('input.fin').forEach(x=>x.remove());
+  const i=document.createElement('input');i.type='file';i.accept='image/*';i.className='fin';i.hidden=true;
+  if(o.cam){i.setAttribute('capture','environment');if(!(gpsW!==null&&gpsP))o.pos=posAgora()}else i.multiple=true; // a posição pede-se já, enquanto se tira a foto
+  i.onchange=()=>{const fs=[...i.files];i.remove();if(fs.length)novasFotos(fs,o)};
+  document.body.append(i);i.click()}
+function abreOv(q){q.hidden=false;document.body.classList.add('q');history.pushState({q:1},'');scrollTo(0,0);$('qFecha').onclick=()=>history.back()}
+function fnPos(el,x,t,vPre){const s=el.querySelector('select[data-k=v]'),h=el.querySelector('.fpos');
+  if(!x.ll){h.textContent=x.espera?'A obter a posição do GPS…':'Sem posição: a foto fica na ficha, sem lugar no mapa.';if(s&&vPre&&!s.dataset.toque)s.value=vPre;return}
+  const d=vertsT(t).map(v=>({n:v.n,d:dist(x.ll,v.ll)}));
+  if(s){[...s.options].forEach(op=>{const z=d.find(q=>q.n===op.value);if(z)op.textContent=`${z.n} (a ${fmtD(z.d)})`});
+    const b=d.reduce((m,q)=>!m||q.d<m.d?q:m,null);if(!s.dataset.toque){if(vPre)s.value=vPre;else if(b&&b.d<=Math.max(25,(x.pr||0)*1.5))s.value=b.n}}
+  h.textContent=`Posição ${x.fonte==='gps'?'do GPS':'guardada na foto'}${x.pr?' (±'+fmtD(x.pr)+')':''}.`}
+async function novasFotos(fs,o){const t=db.terrenos.find(x=>x.id===o.t);if(!t)return;
+  const q=$('quadro');q.innerHTML=`<div class="qtop"><h2>${fs.length>1?'Novas fotografias':'Nova fotografia'}</h2><button id="qFecha" type="button">Cancelar</button></div><p class="hint">${esc(t.nome)}</p><div id="fnL"><p class="hint">A preparar ${plT(fs.length,'fotografia','fotografias')}…</p></div>`;
+  abreOv(q);
+  const its=[];for(const f of fs){try{its.push(await prepFoto(f,o))}catch(e){its.push({erro:1,nome:f.name||''})}}
+  if(q.hidden||!$('fnL'))return; // cancelou entretanto
+  const vts=vertsT(t),bons=its.filter(x=>!x.erro);
+  if(o.cam&&bons[0]&&!bons[0].ll){const x=bons[0];if(gpsW!==null&&gpsP){x.ll=gpsP.p.slice();x.pr=gpsP.acc;x.fonte='gps'}else if(o.pos)x.espera=1}
+  $('fnL').innerHTML=its.map((x,i)=>x.erro?`<div class="fnov"><p class="hint">Não foi possível abrir ${esc(x.nome||'esta imagem')}: formato não suportado (use fotografias JPEG).</p></div>`:
+   `<div class="fnov" data-i="${i}"><img alt="" src="${x.u}"><div class="fnc">
+    <label>Tipo<select data-k="tipo">${Object.entries(FTN).map(([k,n])=>`<option value="${k}"${x.tipo===k?' selected':''}>${n}</option>`).join('')}</select></label>
+    ${vts.length?`<label class="fvl"${x.tipo==='marco'?'':' hidden'}>Qual marco<select data-k="v"><option value="">— sem vértice —</option>${vts.map(v=>`<option value="${esc(v.n)}">${esc(v.n)}</option>`).join('')}</select></label>`:''}
+    <label>Legenda<input data-k="txt" maxlength="300" placeholder="Opcional (ex.: marco de pedra junto ao muro)"></label>
+    <p class="hint fpos"></p></div></div>`).join('')+(bons.length?`<div class="row"><button class="pri" id="fnG" type="button">${bons.length>1?'Guardar as '+bons.length+' fotografias':'Guardar fotografia'}</button></div>`:'');
+  q.querySelectorAll('.fnov[data-i]').forEach(el=>{const x=its[+el.dataset.i],tp=el.querySelector('[data-k=tipo]'),vs=el.querySelector('[data-k=v]');
+    tp.onchange=()=>{const l=el.querySelector('.fvl');if(l)l.hidden=tp.value!=='marco'};if(vs)vs.onchange=()=>{vs.dataset.toque=1};
+    fnPos(el,x,t,o.v)});
+  if(o.cam&&bons[0]&&bons[0].espera)o.pos.then(g=>{const x=bons[0];x.espera=0;if(g){x.ll=g.p;x.pr=g.acc;x.fonte='gps'}const el=q.querySelector(`.fnov[data-i="${its.indexOf(x)}"]`);if(el)fnPos(el,x,t,o.v)});
+  if(!$('fnG'))return;
+  $('fnG').onclick=async()=>{const bt=$('fnG');bt.disabled=true;bt.textContent='A guardar…';
+    try{let n=0;for(const el of q.querySelectorAll('.fnov[data-i]')){const x=its[+el.dataset.i],V=k=>{const e=el.querySelector(`[data-k=${k}]`);return e?e.value:''};
+        const tipo=FTN[V('tipo')]?V('tipo'):'outra',v=tipo==='marco'?V('v'):'',txt=V('txt').trim().slice(0,300);
+        const id=hexA(8),k=b64u(crypto.getRandomValues(new Uint8Array(32)));
+        const rec={id,k,t:t.id,tipo,data:x.data,w:x.w,h:x.h,em:new Date().toISOString()};
+        if(v)rec.v=v;if(txt)rec.txt=txt;if(x.ll){rec.ll=x.ll;rec.fonte=x.fonte;if(x.pr)rec.pr=Math.round(x.pr)}if(x.alt!=null)rec.alt=x.alt;if(x.dir!=null)rec.dir=x.dir;
+        const full=await cifraB(k,new Uint8Array(await x.full.arrayBuffer())),thumb=await cifraB(k,new Uint8Array(await x.thumb.arrayBuffer()));
+        await filaPor({id,op:'add',fid:id,rec,full,thumb});n++;
+        fURL.set(id+'p',Promise.resolve(x.u));fURL.set(id+'g',Promise.resolve(URL.createObjectURL(x.full)))}
+      try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+      fFila=await filaLer();history.back();fRefaz();toast(n>1?n+' fotografias guardadas.':'Fotografia guardada.');fotosEnviar()}
+    catch(e){bt.disabled=false;bt.textContent='Guardar';toast('Não foi possível guardar as fotografias neste aparelho.',6000)}}}
+// ver as fotografias em grande
+let fv=null;
+function abreFoto(t,id){const l=fotosDe(t),i=l.findIndex(r=>r.id===id);if(i<0)return;fv={t,l,i};$('fotoV').hidden=false;document.body.classList.add('fv');history.pushState({fv:1},'');fvMostra()}
+function fechaFV(){$('fotoV').hidden=true;$('fotoV').innerHTML='';document.body.classList.remove('fv');fv=null}
+addEventListener('popstate',()=>{if(!$('fotoV').hidden)fechaFV()});
+const fvVai=d=>{if(!fv||fv.l.length<2)return;fv.i=(fv.i+d+fv.l.length)%fv.l.length;fvMostra()};
+document.addEventListener('keydown',e=>{if(!fv)return;if(e.key==='ArrowRight')fvVai(1);else if(e.key==='ArrowLeft')fvVai(-1);else if(e.key==='Escape')history.back()});
+function fvMostra(){const {t,l,i}=fv,r=l[i],v=$('fotoV'),pode=!ver&&(r.fila||ghT());
+  const pz=r.ll&&t.polys.length?perto(r.ll,t).vt:null;
+  v.innerHTML=`<div class="fvtop"><span class="fvt">${esc(fTit(r))}${r.data?' · '+esc(dataF(r.data)):''}${l.length>1?` <span class="fvc">${i+1} de ${l.length}</span>`:''}</span><button type="button" id="fvX">Fechar</button></div>
+  <div class="fvimg"><img id="fvI" alt="${esc(fTit(r))}">${l.length>1?'<button type="button" class="fvp" id="fvA" aria-label="Anterior">‹</button><button type="button" class="fvn" id="fvS" aria-label="Seguinte">›</button>':''}</div>
+  <div class="fvinf">${r.txt?`<p>${esc(r.txt)}</p>`:''}<p class="hint">${r.ll?`Posição ${r.fonte==='gps'?'do GPS':'guardada na foto'}${r.pr?' (±'+fmtD(r.pr)+')':''}${pz?`, a ${fmtD(pz.d)} do vértice ${esc(pz.n)}`:''}.`:'Sem posição no mapa.'}${r.tipo==='drone'&&r.alt?` Drone a ${Math.round(r.alt)} m de altura.`:''}${r.fila?' Ainda não foi enviada para o dossier.':''}</p>
+  <div class="row">${r.ll?'<button type="button" id="fvMapa">Ver no mapa</button>':''}<a class="btn" id="fvDl" download="${esc(fNome(t,r))}">Descarregar</a>${pode?'<button type="button" id="fvEd">Editar</button><button type="button" id="fvDel">Apagar</button>':''}</div><div id="fvF"></div></div>`;
+  const im=$('fvI');fotoURL(r,'p').then(u=>{if(fv&&fv.l[fv.i]===r&&!im.dataset.g)im.src=u}).catch(()=>{});
+  fotoURL(r,'g').then(u=>{if(fv&&fv.l[fv.i]===r){im.src=u;im.dataset.g=1;$('fvDl').href=u}}).catch(()=>{if(fv&&fv.l[fv.i]===r&&!im.src)im.alt='Não foi possível abrir esta fotografia.'});
+  $('fvX').onclick=()=>history.back();
+  if($('fvA')){$('fvA').onclick=()=>fvVai(-1);$('fvS').onclick=()=>fvVai(1)}
+  let x0=null;const z=v.querySelector('.fvimg');z.ontouchstart=e=>{x0=e.touches.length===1?e.touches[0].clientX:null};z.ontouchend=e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>60)fvVai(dx<0?1:-1)};
+  if($('fvMapa'))$('fvMapa').onclick=()=>{const p=r.ll;history.back();setTimeout(()=>{map.setView(p,Math.max(map.getZoom(),19));scrollTo({top:0,behavior:'smooth'})},50)};
+  if($('fvEd'))$('fvEd').onclick=()=>{const vts=vertsT(t);$('fvF').innerHTML=`<div class="fved"><label>Tipo<select id="fvTp">${Object.entries(FTN).map(([k,n])=>`<option value="${k}"${r.tipo===k?' selected':''}>${n}</option>`).join('')}</select></label>${vts.length?`<label id="fvVl"${r.tipo==='marco'?'':' hidden'}>Qual marco<select id="fvV"><option value="">— sem vértice —</option>${vts.map(x=>`<option value="${esc(x.n)}"${x.n===r.v?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>`:''}<label>Legenda<input id="fvTx" maxlength="300" value="${esc(r.txt||'')}"></label><div class="row"><button class="pri" type="button" id="fvGu">Guardar alterações</button></div></div>`;
+    $('fvTp').onchange=()=>{if($('fvVl'))$('fvVl').hidden=$('fvTp').value!=='marco'};
+    $('fvGu').onclick=async()=>{const tipo=$('fvTp').value,c={tipo,v:tipo==='marco'&&$('fvV')?$('fvV').value:'',txt:$('fvTx').value.trim().slice(0,300)};await fotoMuda(r.id,c);Object.assign(r,c);for(const k in c)if(c[k]==='')delete r[k];fv.l=fotosDe(t);fv.i=Math.max(0,fv.l.findIndex(x=>x.id===r.id));fvMostra();toast('Alterações guardadas.')}};
+  if($('fvDel'))$('fvDel').onclick=async()=>{if(!confirm('Apagar esta fotografia do dossier?'))return;await fotoApaga(r.id);fv.l=fotosDe(t);if(!fv.l.length){history.back();return}fv.i=Math.min(fv.i,fv.l.length-1);fvMostra();toast('Fotografia apagada.')}}
+async function fotoMuda(id,c){const a=fFila.find(x=>x.op==='add'&&x.fid===id);
+  if(a){Object.assign(a.rec,c);for(const k in c)if(c[k]==='')delete a.rec[k];await filaPor(a)}
+  else{const e=fFila.find(x=>x.id==='e'+id);await filaPor({id:'e'+id,op:'edit',fid:id,campos:{...(e?e.campos:{}),...c}})}
+  fFila=await filaLer();fRefaz();fotosEnviar()}
+async function fotoApaga(id){const a=fFila.find(x=>x.op==='add'&&x.fid===id);
+  if(a)await filaTira(id);else await filaPor({id:'d'+id,op:'del',fid:id});
+  if(fFila.some(x=>x.id==='e'+id))await filaTira('e'+id);
+  fFila=await filaLer();fURL.delete(id+'p');fURL.delete(id+'g');fURL.delete(id+'d');fRefaz();fotosEnviar()}
+// enviar para o GitHub: um commit por lote (fotos novas, alterações e a lista nova, cifrada)
+async function gh(u,o={}){const r=await fetch(u.startsWith('http')?u:FAPI+u,{method:o.method||'GET',cache:'no-store',headers:{Authorization:'Bearer '+ghT(),Accept:o.raw?'application/vnd.github.raw':'application/vnd.github+json',...(o.body?{'Content-Type':'application/json'}:{})},body:o.body?JSON.stringify(o.body):undefined});
+  if(o.raw)return r;if(!r.ok){const e=new Error('GitHub '+r.status);e.status=r.status;throw e}return r.status===204?null:r.json()}
+const LEIAME='# Fotografias cifradas\n\nFicheiros cifrados da app Dossier de Terrenos. Sem a chave não se conseguem ver.\n';
+async function ghHead(){try{return (await gh('/git/ref/heads/main')).object.sha}catch(e){if(e.status!==409&&e.status!==404)throw e}
+  // repositório ainda vazio: o primeiro ficheiro tem de ir pela API de conteúdos
+  await gh('/contents/README.md',{method:'PUT',body:{message:'Início',content:await b64B(new TextEncoder().encode(LEIAME))}});
+  return (await gh('/git/ref/heads/main')).object.sha}
+async function fotosEnviar(){
+  if(fEnvia||ver||!fotosK.length||!ghT()||navigator.onLine===false)return;
+  fFila=await filaLer();if(!fFila.length)return;
+  fEnvia=true;fErro='';fEst();let feitas=0;
+  try{
+    while(fFila.length){
+      const adds=fFila.filter(x=>x.op==='add').slice(0,6),lote=[...adds,...fFila.filter(x=>x.op!=='add')];let ok=false;
+      for(let tent=0;tent<3&&!ok;tent++){
+        const head=await ghHead(),com=await gh('/git/commits/'+head);
+        let idx={v:1,rev:0,fotos:[]};const ri=await gh('/contents/i.enc?ref='+head,{raw:1});
+        if(ri.ok)idx=await idxDecifra(await ri.text());else if(ri.status!==404){const e=new Error('lista');e.status=ri.status;throw e}
+        const m=new Map(idx.fotos.map(r=>[r.id,r])),arv=[];
+        for(const q of lote){
+          if(q.op==='add'){m.set(q.fid,q.rec);q.sha=q.sha||{};
+            for(const[s,b]of[['',q.full],['.p',q.thumb]]){if(!q.sha[s])q.sha[s]=(await gh('/git/blobs',{method:'POST',body:{content:await b64B(b),encoding:'base64'}})).sha;arv.push({path:`f/${q.fid}${s}.enc`,mode:'100644',type:'blob',sha:q.sha[s]})}}
+          else if(q.op==='edit'){const r=m.get(q.fid);if(r){Object.assign(r,q.campos);for(const k in q.campos)if(q.campos[k]==='')delete r[k]}}
+          else if(q.op==='del'&&m.has(q.fid)){m.delete(q.fid);for(const s of['','.p'])arv.push({path:`f/${q.fid}${s}.enc`,mode:'100644',type:'blob',sha:null})}}
+        const novo={v:1,rev:idx.rev+1,fotos:[...m.values()].map(fRec).filter(Boolean)},env=await idxCifra(novo);
+        arv.push({path:'i.enc',mode:'100644',type:'blob',sha:(await gh('/git/blobs',{method:'POST',body:{content:env,encoding:'utf-8'}})).sha});
+        const tr=await gh('/git/trees',{method:'POST',body:{base_tree:com.tree.sha,tree:arv}});
+        const c=await gh('/git/commits',{method:'POST',body:{message:'Atualização',tree:tr.sha,parents:[head]}});
+        try{await gh('/git/refs/heads/main',{method:'PATCH',body:{sha:c.sha}});ok=true}catch(e){if(e.status!==422)throw e;continue} // outro aparelho enviou entretanto: volta a tentar
+        fIdx=novo;try{localStorage.setItem(KI,env)}catch(e){}
+        if('caches' in window)try{const cc=await caches.open('dossier-fotos-v1');for(const q of adds){await cc.put(FRAW+'f/'+q.fid+'.enc',new Response(q.full));await cc.put(FRAW+'f/'+q.fid+'.p.enc',new Response(q.thumb))}}catch(e){}
+        for(const q of lote)await filaTira(q.id);feitas+=adds.length}
+      if(!ok){const e=new Error('conflito');e.status=409;throw e}
+      fFila=await filaLer()}
+    if(feitas)toast(feitas>1?feitas+' fotografias enviadas para o dossier.':'Fotografia enviada para o dossier.')}
+  catch(e){fErro=e.status===401?'a chave de acesso do GitHub já não é válida (pode ter sido apagada).':e.status===403?'a chave de acesso não tem permissão para escrever no repositório das fotos.':e.status===404?'não encontrei o repositório dossier-fotos no GitHub.':navigator.onLine===false?'':'o GitHub não respondeu; a app volta a tentar mais tarde.';fFila=await filaLer()}
+  finally{fEnvia=false;fRefaz()}}
+addEventListener('online',()=>{fEst();fotosEnviar()});addEventListener('offline',fEst);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)fotosEnviar()});
+// ligar este aparelho ao GitHub (uma vez): repositório dossier-fotos + chave de acesso só para ele
+const NOVO_REPO=`https://github.com/new?owner=${DONO}&name=dossier-fotos&visibility=public&description=${encodeURIComponent('Fotografias cifradas do dossier de terrenos')}`;
+const NOVA_CHAVE=`https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent('Fotos do dossier')}&description=${encodeURIComponent('A app Dossier de Terrenos guarda aqui as fotos cifradas, só no repositório dossier-fotos')}&expires_in=none&contents=write`;
+async function ghLigar(tk){const J=(u,o={})=>fetch(u,{cache:'no-store',method:o.method||'GET',headers:{Authorization:'Bearer '+tk,Accept:'application/vnd.github+json',...(o.body?{'Content-Type':'application/json'}:{})},body:o.body?JSON.stringify(o.body):undefined});
+  let r=await J(FAPI);
+  if(r.status===401)return 'Esta chave não é válida. Confirme que a copiou inteira (começa por github_pat_).';
+  if(r.status===404||r.status===403)return 'Não encontrei o repositório dossier-fotos na sua conta. Faça primeiro o passo 1.';
+  if(!r.ok)return `O GitHub não respondeu como esperado (${r.status}). Tente de novo daqui a pouco.`;
+  if((await r.json()).private)return 'O repositório dossier-fotos está privado. Tem de ser público para as fotos aparecerem nos outros telemóveis (vão cifradas: sem a chave ninguém as vê). Mude em Settings › Change repository visibility.';
+  r=await J(APPAPI+'/git/blobs',{method:'POST',body:{content:'teste',encoding:'utf-8'}}); // a chave não pode servir para mexer na própria app
+  if(r.status===201)return 'Esta chave também consegue alterar a própria app (o repositório dossier-terrenos). Por segurança, apague-a no GitHub e crie outra só para o dossier-fotos: no passo 2 escolha "Only select repositories" e só esse repositório.';
+  const ref=await J(FAPI+'/git/ref/heads/main');
+  r=ref.status===409||ref.status===404?await J(FAPI+'/contents/README.md',{method:'PUT',body:{message:'Início',content:await b64B(new TextEncoder().encode(LEIAME))}}):await J(FAPI+'/git/blobs',{method:'POST',body:{content:'teste',encoding:'utf-8'}});
+  if(r.status===403||r.status===404)return 'A chave não tem permissão para guardar fotos no dossier-fotos. No passo 2, confirme que escolheu esse repositório em "Only select repositories" e que "Contents" está em "Read and write".';
+  if(!r.ok)return `O GitHub não respondeu como esperado (${r.status}). Tente de novo daqui a pouco.`;
+  try{localStorage.setItem(KG,tk)}catch(e){return 'Não foi possível guardar a chave neste aparelho.'}
+  return ''}
+function abreGh(){const q=$('quadro'),lig=!!ghT();
+  q.innerHTML=`<div class="qtop"><h2>Guardar as fotos no GitHub</h2><button id="qFecha" type="button">Fechar</button></div>
+  <p>As fotos vão cifradas para um repositório próprio no GitHub, o <b>dossier-fotos</b>, e aparecem em todos os telemóveis com a chave do dossier, tal como os terrenos. Sem a chave ninguém as vê.</p>
+  ${lig?'<p><b>Este aparelho já está ligado.</b> As fotos novas são enviadas sozinhas quando há rede.</p><div class="row"><button type="button" id="ghSai">Desligar este aparelho</button></div>':`<p>Faz-se uma vez, neste aparelho:</p>
+  <ol class="ghp"><li><a class="btn" href="${esc(NOVO_REPO)}" target="_blank" rel="noopener">1. Criar o repositório</a><span class="hint">O GitHub abre já preenchido (nome dossier-fotos, público). Carregue em <b>Create repository</b>.</span></li>
+  <li><a class="btn" href="${esc(NOVA_CHAVE)}" target="_blank" rel="noopener">2. Criar a chave de acesso</a><span class="hint">Em <b>Repository access</b> escolha <b>Only select repositories</b> e selecione <b>dossier-fotos</b>. O resto já vem preenchido. Carregue em <b>Generate token</b> e copie a chave (começa por github_pat_).</span></li>
+  <li><span>3. Cole aqui a chave e carregue em Ligar:</span><input id="ghTk" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="Chave de acesso do GitHub"><div class="row"><button class="pri" type="button" id="ghOk">Ligar</button></div><p class="hint" id="ghR" role="status"></p></li></ol>`}
+  <p class="hint">A chave de acesso fica só neste aparelho e só dá para o repositório das fotos: não mexe na app nem noutros repositórios. Não a envie a ninguém. Pode apagá-la quando quiser no GitHub, em Settings › Developer settings › Personal access tokens.</p>`;
+  abreOv(q);
+  if($('ghSai'))$('ghSai').onclick=()=>{try{localStorage.removeItem(KG)}catch(e){}history.back();fRefaz();toast('Este aparelho deixou de enviar fotos.')};
+  if($('ghOk'))$('ghOk').onclick=async()=>{const tk=$('ghTk').value.trim(),R=$('ghR'),b=$('ghOk');
+    if(!/^(github_pat_|ghp_)\w{20,}$/.test(tk)){R.textContent='Cole a chave inteira, que começa por github_pat_.';return}
+    b.disabled=true;R.textContent='A confirmar a chave…';
+    let m;try{m=await ghLigar(tk)}catch(e){m='Sem ligação ao GitHub. Confirme que tem rede e tente de novo.'}
+    b.disabled=false;if(m){R.textContent=m;return}
+    fErro='';history.back();toast('Ligado ao GitHub: as fotos vão para o dossier.',5000);fRefaz();fotosEnviar()}}
 // ---- exportação ----
 function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
@@ -643,6 +937,6 @@ if(!ver&&'serviceWorker' in navigator&&window.isSecureContext)navigator.serviceW
 if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
 addEventListener('hashchange',()=>location.reload());
 aplicar();
-if(!ver)carregar().then(aplicar);
+if(!ver)carregar().then(aplicar).then(fotosCarregar);
 }
 

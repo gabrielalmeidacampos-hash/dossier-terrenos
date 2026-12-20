@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://geo.bupi.gov.pt https://*.arcgisonline.com https://*.arcgis.com https://tile.openstreetmap.org https://sig.cm-pombal.pt https://*.dgterritorio.gov.pt; connect-src 'self' https://sig.cm-pombal.pt https://geo.bupi.gov.pt; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://geo.bupi.gov.pt https://*.arcgisonline.com https://*.arcgis.com https://tile.openstreetmap.org https://sig.cm-pombal.pt https://*.dgterritorio.gov.pt; connect-src 'self' https://sig.cm-pombal.pt https://geo.bupi.gov.pt https://raw.githubusercontent.com https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dossier de Terrenos</title>
 <meta name="claude:search" content="Dossier pessoal de terrenos: mapa de satélite com o polígono de cada terreno, área, artigos matriciais, confrontações, PDM, relevo LiDAR e ficha em PDF para partilhar.">
@@ -107,6 +107,35 @@ body.imprimir .tot,body.imprimir #q,body.imprimir #lst,body.imprimir #det .row,b
 .art{break-inside:avoid}#rodape{display:none}body.imprimir #rodape{display:block;padding:8px 14px;font-size:12px;color:#5b6762}
 #bVolta{display:none}body.imprimir #bVolta{display:block;position:fixed;top:10px;right:10px;z-index:3000}
 @media print{@page{margin:12mm}#bVolta{display:none!important}}
+[hidden]{display:none!important}
+.fgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin:6px 0 4px}
+.fth{position:relative;padding:0;min-height:0;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--line);border:0}
+.fth img{width:100%;height:100%;object-fit:cover;display:block}
+.fth.ferr::after{content:'sem imagem';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--mute)}
+.ftag{position:absolute;left:4px;bottom:4px;background:#00463ce6;color:#fff;font:600 11px Inter,sans-serif;padding:1px 6px;border-radius:6px}
+.fq{position:absolute;right:4px;top:4px;background:#ffd166;color:#222;font:600 10.5px Inter,sans-serif;padding:1px 5px;border-radius:6px}
+.fbt button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.lnk{border:0;background:none;padding:0;min-height:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.fmk{background:none;border:0}
+.gpsb .gfm{display:inline-flex;align-items:center;gap:4px;background:#ffd166;border-color:#ffd166;color:#10201a;font-weight:600}
+.fnov{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0;max-width:640px}
+.fnov img{width:96px;height:96px;object-fit:cover;border-radius:6px}
+.fnov label,.fved label{margin:0 0 6px;font-size:13px}.fnov select,.fnov input,.fved select,.fved input{margin-top:2px}.fnov p{margin:2px 0 0}
+.ghp{padding-left:0;list-style:none;max-width:640px}.ghp li{margin:0 0 14px}.ghp .btn{display:inline-block;text-decoration:none;font-weight:600;margin-bottom:4px}.ghp .hint{display:block}
+#fotoV{position:fixed;inset:0;z-index:2500;background:#0b0f0d;color:#fff;display:flex;flex-direction:column}
+.fvtop{display:flex;gap:8px;align-items:center;padding:8px 12px}.fvt{flex:1 1 auto;font-weight:600}.fvc{opacity:.7;font-weight:400;margin-left:6px}
+.fvimg{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;touch-action:pan-y pinch-zoom}
+.fvimg img{max-width:100%;max-height:100%;object-fit:contain}
+#fotoV button,#fotoV .btn{background:transparent;color:#fff;border-color:#ffffff55;text-decoration:none;display:inline-flex;align-items:center}
+#fotoV .fvp,#fotoV .fvn{position:absolute;top:50%;transform:translateY(-50%);background:#0009;border:0;font-size:30px;line-height:1;width:44px;height:64px;padding:0;border-radius:8px;justify-content:center}
+#fotoV .fvp{left:6px}#fotoV .fvn{right:6px}
+.fvinf{padding:8px 12px 14px;max-height:42vh;overflow:auto}.fvinf p{margin:0 0 6px}
+#fotoV .hint{color:#c9d3ce}#fotoV label{color:#c9d3ce}#fotoV select,#fotoV input{background:#16201c;color:#fff;border-color:#ffffff40}#fotoV button.pri{background:var(--accent);border-color:var(--accent)}
+.fved{max-width:520px;margin-top:6px}
+body.fv:not(.imprimir){overflow:hidden}
+#rel .fot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 8px}#rel .fot figure{margin:0;break-inside:avoid}#rel .fot .lg{grid-column:1/-1}
+#rel .fot img{display:block;width:100%;height:230px;object-fit:contain;background:#f4f5f2;border:1px solid #dfe3dc}#rel .kp{break-inside:avoid}#rel .fot .lg img{height:auto;max-height:420px}
+#rel .fot figcaption{font-size:11.5px;color:#5b6762;margin-top:2px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:2000}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#map{order:-1}aside{border-right:0;border-top:1px solid var(--line)}body.vl main{grid-template-rows:1fr}body.vl #map{display:none}body.vl.vm main{grid-template-rows:50vh 1fr}body.vl.vm #map{display:block}}
 .item{padding:14px 16px}.item strong{font-size:17px}
@@ -151,7 +180,7 @@ body.gps .mleg,body.medindo .mleg{display:none!important}
   <aside id="side"></aside>
   <div id="map"></div>
 </main>
-<section id="quadro" hidden></section><section id="rel"></section><button id="bVolta" class="pri">Voltar à app</button>
+<section id="quadro" hidden></section><section id="fotoV" hidden aria-label="Fotografia"></section><section id="rel"></section><button id="bVolta" class="pri">Voltar à app</button>
 <div id="toast"></div>
 
 <script src="lib/leaflet/leaflet.js"></script>
