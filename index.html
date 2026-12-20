@@ -45,6 +45,21 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;padding:8px 10px;bor
 .gpsb button{min-height:0;font-size:12.5px;padding:5px 10px;border-radius:6px;border:1px solid #ffffff55;background:transparent;color:#fff}
 .gpsb .gab{background:var(--lime);border-color:var(--lime);color:#10201a;font-weight:600}
 body.imprimir .gpsb,body.imprimir .gpsbt{display:none}
+.gpsb button:disabled{opacity:.45}
+#map.medir,#map.medir .leaflet-interactive{cursor:crosshair}
+#bQuadro{width:100%;margin:0 0 4px;min-height:36px;padding:6px 10px;font-size:13.5px}
+#quadro{position:fixed;inset:0;z-index:1500;background:var(--bg);color:var(--ink);overflow:auto;padding:14px 16px 30px}
+#quadro .qtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#quadro h2{margin:0;flex:1 1 auto}
+#quadro .qw{overflow-x:auto;margin:8px 0}
+#quadro table{border-collapse:collapse;font-size:13.5px;min-width:820px;width:100%}
+#quadro th,#quadro td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+#quadro th{background:var(--panel);font-weight:600;white-space:nowrap}
+#quadro .n{text-align:right;white-space:nowrap}
+#quadro tr.tr{cursor:pointer}#quadro tr.tr:hover td{background:var(--panel)}
+#quadro .qn{font-weight:600}
+#quadro tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0}
+body.q main,body.q header{visibility:hidden}
 body.imprimir .mleg{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{padding:6px 10px;border-radius:16px;font-size:14px;display:inline-flex;align-items:center;gap:6px}.chips button.on{border-color:var(--accent);background:var(--accent);color:#10201a}.chips i,.dot{display:inline-block;width:10px;height:10px;border-radius:50%}.dot{margin-right:7px}.chips .mapa{margin-left:auto}
 .opc{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 10px}.opc label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;padding:5px 0}.opc input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
@@ -106,7 +121,15 @@ dl{grid-template-columns:1fr;gap:0}dt{font-size:12.5px;margin-top:9px;text-trans
 .grid2{grid-template-columns:1fr}
 .anoc{padding:4px}.anoc select{font-size:12px;max-width:118px}.anoc input{width:110px}
 .mleg{font-size:11px;padding:4px 6px;line-height:1.4}.mleg svg{width:18px}
-body.gps .mleg{display:none!important}.gpsb{font-size:12.5px;padding:6px 8px}
+body.gps .mleg,body.medindo .mleg{display:none!important}
+#quadro{padding:12px 14px 30px}#quadro h2{flex-basis:100%}#quadro .qtop button{flex:1 1 auto}
+#quadro .qw{overflow:visible}#quadro table{display:flex;flex-direction:column;min-width:0;font-size:14.5px}
+#quadro thead{display:none}#quadro tbody,#quadro tfoot,#quadro tr,#quadro td{display:block}
+#quadro tfoot{order:-1;background:var(--panel);border-radius:10px;padding:8px 12px;margin-bottom:6px}
+#quadro tr.tr{padding:9px 0;border-bottom:1px solid var(--line)}
+#quadro td,#quadro tfoot td,#quadro td.n{border:0;padding:1px 0;text-align:left;white-space:normal}#quadro td:empty{display:none}
+#quadro td[data-l]::before{content:attr(data-l) ": ";color:var(--mute);font-weight:400}
+#quadro td.qn{font-size:16px;margin-bottom:2px}.gpsb{font-size:12.5px;padding:6px 8px}
 .lbl{font-size:10.5px;max-width:96px;padding:2px 5px}.nm{font-size:12px}
 .leaflet-control-layers-expanded{max-height:50vh;overflow:auto;font-size:13px}
 }
@@ -122,7 +145,7 @@ body.gps .mleg{display:none!important}.gpsb{font-size:12.5px;padding:6px 8px}
   <aside id="side"></aside>
   <div id="map"></div>
 </main>
-<section id="rel"></section><button id="bVolta" class="pri">Voltar à app</button>
+<section id="quadro" hidden></section><section id="rel"></section><button id="bVolta" class="pri">Voltar à app</button>
 <div id="toast"></div>
 
 <script src="lib/leaflet/leaflet.js"></script>

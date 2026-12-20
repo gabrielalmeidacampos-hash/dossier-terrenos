@@ -142,10 +142,10 @@ function draw(fit){legenda();if(fit)gpsSeg=false;
     for(const p of t.polys){
       const pg=L.polygon(p,{color:sel?'#ff6f59':CATS[cat(t)][1],weight:sel?3:2,fillOpacity:sel?(anoL?0:.25):vista==='l'?.35:.12}).addTo(layer);
       if(sel)polyOf.push(pg);
-      pg.on('click',()=>abrir(t.id));
+      pg.on('click',()=>{if(!rg)abrir(t.id)});
       pg.bindTooltip(esc(t.nome),{sticky:true});
     }
-    if(t.ponto&&!t.polys.length){const mk=L.circleMarker(t.ponto,{radius:sel?10:7,color:sel?'#ff6f59':'#e6f5c8',weight:3,fillOpacity:.35}).addTo(layer);mk.on('click',()=>abrir(t.id));mk.bindTooltip(esc(t.nome));if(sel&&!pr)L.tooltip({permanent:true,direction:'top',offset:[0,-10],className:'lbl nm'}).setLatLng(t.ponto).setContent(esc(t.nome)).addTo(layer)}
+    if(t.ponto&&!t.polys.length){const mk=L.circleMarker(t.ponto,{radius:sel?10:7,color:sel?'#ff6f59':'#e6f5c8',weight:3,fillOpacity:.35}).addTo(layer);mk.on('click',()=>{if(!rg)abrir(t.id)});mk.bindTooltip(esc(t.nome));if(sel&&!pr)L.tooltip({permanent:true,direction:'top',offset:[0,-10],className:'lbl nm'}).setLatLng(t.ponto).setContent(esc(t.nome)).addTo(layer)}
     if(sel)for(const a of t.artigos)if(a.bupi)L.polygon(a.bupi.anel,{color:'#ffd166',weight:2,dashArray:'6 6',fill:false,interactive:false}).addTo(layer);
     if(sel&&t.polys.length){
       const b=L.latLngBounds(t.polys.flat());
@@ -175,12 +175,14 @@ function render(){
   }
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
+  ${db.terrenos.length?'<button id="bQuadro" type="button">Quadro-resumo e Excel</button>':''}
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
   <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">Onde estou</button></div>
   <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
 `;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
+  if($('bQuadro'))$('bQuadro').onclick=abreQ;
   s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
   $('bMapa').onclick=()=>{document.body.classList.toggle('vm');if(!document.body.classList.contains('vm'))gpsDesliga();render();map.invalidateSize();draw(true)};
   $('bGps').onclick=()=>{if(!document.body.classList.contains('vm')){document.body.classList.add('vm');render();map.invalidateSize();draw(true)}gpsLiga()};
@@ -411,10 +413,81 @@ function gpsInfo(){
   else if(gpsLin){gpsL.removeLayer(gpsLin);gpsLin=null}
 }
 document.addEventListener('visibilitychange',()=>{if(gpsW===null)return;if(document.hidden){if(typeof gpsW==='number'){navigator.geolocation.clearWatch(gpsW);gpsW='pausa'}}else if(gpsW==='pausa')gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO)});
+// ---- régua: medir distâncias e áreas no mapa ----
+let rg=null;
+const rgC=L.control({position:'bottomleft'});
+rgC.onAdd=()=>{const d=L.DomUtil.create('div','gpsb rgb');d.innerHTML='<div class="gtx"></div><div class="gbt"><button type="button" class="rgu">Desfazer</button><button type="button" class="rgl">Limpar</button><button type="button" class="gx">Fechar régua</button></div>';
+  L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+  d.querySelector('.rgu').onclick=()=>{rg.pts.pop();rgDesenha()};d.querySelector('.rgl').onclick=()=>{rg.pts=[];rgDesenha()};d.querySelector('.gx').onclick=rgFecha;return d};
+const rgB=L.control({position:'topleft'});
+rgB.onAdd=()=>{const d=L.DomUtil.create('div','leaflet-bar gpsbt');d.innerHTML='<button type="button" title="Régua: medir distâncias e áreas" aria-label="Régua: medir distâncias e áreas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2.5 16.5 16.5 2.5l5 5-14 14z"/><path d="M6.5 12.5l2 2M9.5 9.5l2 2M12.5 6.5l2 2"/></svg></button>';
+  L.DomEvent.disableClickPropagation(d);d.firstChild.onclick=()=>rg?rgFecha():rgAbre();return d};
+rgB.addTo(map);
+function rgAbre(){rg={pts:[],g:L.layerGroup().addTo(map)};rgB.getContainer().classList.add('on');rgC.addTo(map);map.doubleClickZoom.disable();map.getContainer().classList.add('medir');document.body.classList.add('medindo');rgDesenha()}
+function rgFecha(){if(!rg)return;map.removeLayer(rg.g);rg=null;rgC.remove();rgB.getContainer().classList.remove('on');map.doubleClickZoom.enable();map.getContainer().classList.remove('medir');document.body.classList.remove('medindo')}
+map.on('click',e=>{if(!rg)return;let p=[e.latlng.lat,e.latlng.lng],best=16;
+  for(const t of db.terrenos)for(const r of t.polys)for(const v of r){const d=map.latLngToContainerPoint(v).distanceTo(e.containerPoint);if(d<best){best=d;p=v}} // agarra aos vértices dos terrenos
+  rg.pts.push(p);rgDesenha()});
+function rgDesenha(){const g=rg.g,P=rg.pts,o={pane:'gps',interactive:false};g.clearLayers();
+  if(P.length>=3){L.polygon(P,{...o,stroke:false,fillColor:'#ffd166',fillOpacity:.2}).addTo(g);L.polyline([P[P.length-1],P[0]],{...o,color:'#ffd166',weight:2,dashArray:'5 6'}).addTo(g)}
+  if(P.length>=2)L.polyline(P,{...o,color:'#ffd166',weight:3}).addTo(g);
+  P.forEach(v=>L.circleMarker(v,{...o,radius:5,color:'#10201a',weight:2,fillColor:'#ffd166',fillOpacity:1}).addTo(g));
+  let tot=0;for(let i=1;i<P.length;i++){const d=dist(P[i-1],P[i]);tot+=d;L.tooltip({permanent:true,direction:'center',className:'lbl med'}).setLatLng([(P[i-1][0]+P[i][0])/2,(P[i-1][1]+P[i][1])/2]).setContent(fmtM(d).replace(/,(\d)\d m/,',$1 m')).addTo(g)}
+  const c=rgC.getContainer();
+  c.querySelector('.gtx').innerHTML=!P.length?'Toque no mapa para marcar pontos. Perto do vértice de um terreno, o ponto fica exatamente no vértice.':
+    P.length===1?'1 ponto. Toque no ponto seguinte.':`Comprimento: <b>${fmtM(tot)}</b>${P.length>=3?`<br>Área, fechando a figura: <b>${fmtA(ringArea(P))}</b> (perímetro ${fmtM(tot+dist(P[P.length-1],P[0]))})`:''}`;
+  c.querySelector('.rgu').disabled=c.querySelector('.rgl').disabled=!P.length}
 // ---- exportação ----
 function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 $('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',features:db.terrenos.filter(t=>t.polys.length).map(t=>({type:'Feature',properties:{nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,area_m2:Math.round(area(t.polys)),artigos:t.artigos.map(a=>`${a.tipo} ${a.numero}`).join('; ')},geometry:{type:'MultiPolygon',coordinates:t.polys.map(p=>[[...p,p[0]].map(([a,b])=>[b,a])])}}))},'application/geo+json');
+
+// ---- quadro-resumo de todos os terrenos e Excel (só para o dono) ----
+const vptN=v=>parseFloat(String(v||'').replace(/\./g,'').replace(',','.'))||0;
+const avalR=s=>{const m=String(s||'').match(/([\d.]+)\s*a\s*([\d.]+)\s*€/);return m?[+m[1].replace(/\./g,''),+m[2].replace(/\./g,'')]:null};
+const linhasQ=()=>db.terrenos.map(t=>{const c=centro(t);return {id:t.id,nome:t.nome||'',tipo:CATS[cat(t)][0].split(' /')[0],freg:[...new Set([t.freguesia,t.concelho].filter(Boolean))].join(', '),
+  art:t.artigos.map(a=>`${(a.tipo||'?')[0]}-${a.numero}${a.parte&&a.parte!=='1/1'?` (quota ${a.parte})`:''}`).join(' + '),ad:area(t.polys),ar:areaReg(t),vpt:Math.round(t.artigos.reduce((s,a)=>s+vptN(a.vpt),0)*100)/100,
+  pdm:t.pdm||'',aval:String(t.avaliacao||'').split(' (')[0],av:avalR(t.avaliacao),venda:vendaTxt(t),lat:c?+c[0].toFixed(6):null,lon:c?+c[1].toFixed(6):null}});
+const milQ=v=>String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); // 483.000, como nos valores guardados
+const m2Q=v=>v?Math.round(v).toLocaleString('pt-PT')+' m²':'—',eurQ=v=>v?v.toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €':'—';
+function quadro(){const Q=linhasQ(),S=k=>Q.reduce((s,x)=>s+(x[k]||0),0),avs=Q.filter(x=>x.av),temA=Q.some(x=>x.aval),temV=Q.some(x=>x.venda);
+  return `<div class="qtop"><h2>Quadro-resumo</h2><button id="qXls" class="pri" type="button">Descarregar Excel</button><button id="qFecha" type="button">Fechar</button></div>
+  <p class="hint">${Q.length} terrenos. Toque num terreno para abrir a ficha.${temA?' O valor indicativo só aparece aqui e no Excel; nunca vai na partilha nem no PDF.':''}</p>
+  <div class="qw"><table><thead><tr><th>Terreno</th><th>Tipo</th><th>Artigos</th><th class="n">Área desenhada</th><th class="n">Área dos artigos</th><th class="n">VPT</th><th>PDM</th>${temA?'<th>Valor indicativo</th>':''}${temV?'<th>Venda</th>':''}</tr></thead><tbody>
+  ${Q.map(x=>`<tr class="tr" data-id="${esc(x.id)}"><td class="qn">${esc(x.nome)}</td><td data-l="Tipo">${esc(x.tipo)}</td><td data-l="Artigos">${esc(x.art)}</td><td class="n" data-l="Área desenhada">${m2Q(x.ad)}</td><td class="n" data-l="Área dos artigos">${m2Q(x.ar)}</td><td class="n" data-l="VPT">${eurQ(x.vpt)}</td><td data-l="PDM">${esc(x.pdm.split(/[;.]/)[0])||'—'}</td>${temA?`<td data-l="Valor indicativo">${esc(x.aval)||'—'}</td>`:''}${temV?`<td data-l="Venda">${esc(x.venda)||'—'}</td>`:''}</tr>`).join('')}</tbody>
+  <tfoot><tr><td class="qn">Total dos ${Q.length} terrenos</td><td></td><td></td><td class="n" data-l="Área desenhada">${m2Q(S('ad'))}</td><td class="n" data-l="Área dos artigos">${m2Q(S('ar'))}</td><td class="n" data-l="VPT">${eurQ(S('vpt'))}</td><td></td>${temA?`<td data-l="Valor indicativo">${avs.length?`${milQ(avs.reduce((s,x)=>s+x.av[0],0))} a ${milQ(avs.reduce((s,x)=>s+x.av[1],0))} €`:''}</td>`:''}${temV?'<td></td>':''}</tr></tfoot></table></div>
+  <p class="hint">Área dos artigos: soma das áreas das cadernetas (artigos inteiros, mesmo quando a quota é só uma parte). VPT: soma dos valores patrimoniais dos artigos.</p>`}
+function abreQ(){const q=$('quadro');q.innerHTML=quadro();q.hidden=false;document.body.classList.add('q');history.pushState({q:1},'');scrollTo(0,0);
+  $('qFecha').onclick=()=>history.back();$('qXls').onclick=xlsx;
+  q.querySelectorAll('tr.tr').forEach(r=>r.onclick=()=>{fechaQ();selId=r.dataset.id;vista='t';history.replaceState({t:1},'');aplicar()})}
+function fechaQ(){$('quadro').hidden=true;$('quadro').innerHTML='';document.body.classList.remove('q')}
+addEventListener('popstate',()=>{if(!$('quadro').hidden)fechaQ()});
+// Excel (.xlsx) feito aqui mesmo, sem bibliotecas de fora: um zip sem compressão com as folhas em XML
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zip(fs){const en=new TextEncoder(),out=[],cd=[];let off=0;
+  for(const [n,txt] of fs){const nm=en.encode(n),d=en.encode(txt),c=crc32(d),h=new DataView(new ArrayBuffer(30)),e=new DataView(new ArrayBuffer(46));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,33,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+    e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x800,true);e.setUint16(14,33,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);
+    out.push(new Uint8Array(h.buffer),nm,d);cd.push(new Uint8Array(e.buffer),nm);off+=30+nm.length+d.length}
+  const len=cd.reduce((s,x)=>s+x.length,0),z=new DataView(new ArrayBuffer(22));
+  z.setUint32(0,0x06054b50,true);z.setUint16(8,fs.length,true);z.setUint16(10,fs.length,true);z.setUint32(12,len,true);z.setUint32(16,off,true);
+  return new Blob([...out,...cd,new Uint8Array(z.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xlsx(){const Q=linhasQ(),X=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const H=['Terreno','Tipo','Freguesia','Artigos','Área desenhada (m²)','Área dos artigos (m²)','VPT (€)','PDM','Valor indicativo','Venda','Latitude','Longitude'],W=[26,10,18,34,13,13,12,70,20,22,11,11],ST=[0,0,0,0,2,2,3,0,0,0,0,0];
+  const cel=(v,r,i,s)=>v==null||v===''?'':`<c r="${String.fromCharCode(65+i)}${r}"${s?` s="${s}"`:''}${typeof v==='number'?`><v>${v}</v>`:` t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is>`}</c>`;
+  const rows=[`<row r="1">${H.map((h,i)=>cel(h,1,i,1)).join('')}</row>`,...Q.map((l,j)=>`<row r="${j+2}">${[l.nome,l.tipo,l.freg,l.art,Math.round(l.ad)||null,l.ar||null,l.vpt||null,l.pdm,l.aval,l.venda,l.lat,l.lon].map((v,i)=>cel(v,j+2,i,ST[i])).join('')}</row>`)];
+  const n=Q.length+1,t=n+1,sm=k=>Q.reduce((s,x)=>s+(x[k]||0),0);
+  rows.push(`<row r="${t}">${cel('Total',t,0,1)}<c r="E${t}" s="4"><f>SUM(E2:E${n})</f><v>${Math.round(sm('ad'))}</v></c><c r="F${t}" s="4"><f>SUM(F2:F${n})</f><v>${sm('ar')}</v></c><c r="G${t}" s="5"><f>SUM(G2:G${n})</f><v>${Math.round(sm('vpt')*100)/100}</v></c></row>`);
+  const NS='http://schemas.openxmlformats.org/',X0='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const b=zip([
+   ['[Content_Types].xml',`${X0}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+   ['_rels/.rels',`${X0}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${NS}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+   ['xl/workbook.xml',`${X0}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${NS}officeDocument/2006/relationships"><sheets><sheet name="Terrenos" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+   ['xl/_rels/workbook.xml.rels',`${X0}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${NS}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${NS}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+   ['xl/styles.xml',`${X0}<styleSheet xmlns="${NS}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+   ['xl/worksheets/sheet1.xml',`${X0}<worksheet xmlns="${NS}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData></worksheet>`]]);
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`terrenos-${hoje()}.xlsx`;document.body.append(a);a.click();a.remove();toast('Excel descarregado.')}
 
 function $(i){return document.getElementById(i)}
 let tt;function toast(m,ms=3500){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',ms)}
