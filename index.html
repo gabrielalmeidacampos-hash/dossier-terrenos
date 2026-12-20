@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dossier de Terrenos</title>
 <meta name="claude:search" content="Dossier pessoal de terrenos: mapa de satélite com o polígono de cada terreno, área, artigos matriciais, confrontações, PDM, relevo LiDAR e ficha em PDF para partilhar.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#00463c">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -112,6 +115,7 @@ body.gps .mleg{display:none!important}.gpsb{font-size:12.5px;padding:6px 8px}
 <body>
 <header>
   <h1>Dossier de Terrenos</h1>
+  <button id="bInst" hidden>Instalar app</button>
   <button id="bGeo">Exportar GeoJSON</button>
 </header>
 <main>

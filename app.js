@@ -37,12 +37,13 @@ async function carregar(){
   let k=null;try{k=localStorage.getItem(KK)}catch(e){}
   if(!k){msg='Este dossier é privado. Abra uma vez neste dispositivo o link-chave que recebeu; depois os terrenos aparecem sempre.';return}
   try{
-    let f;
-    try{const r=await fetch('dados.enc',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);f=await r.json()}
+    let f,copia=false;
+    try{const r=await fetch('dados.enc',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);f=await r.json();copia=!!r.headers.get('x-copia-guardada')}
     catch(e){msg=navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Recarregue a página daqui a pouco.';return}
     const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
     const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(f.iv)},key,bin(f.ct))));
     db={terrenos:d.terrenos||[]};msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;
+    if(copia||navigator.onLine===false)toast('Sem rede: está a ver a última versão guardada neste dispositivo.',6000);
   }catch(e){msg='Não foi possível abrir os dados. A chave deste dispositivo pode estar errada: abra de novo o link-chave.'}
 }
 
@@ -418,6 +419,13 @@ $('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',
 function $(i){return document.getElementById(i)}
 let tt;function toast(m,ms=3500){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',ms)}
 
+// ---- instalar no ecrã inicial e abrir sem rede (sw.js); só para o dono, não nos links de partilha ----
+let instE=null;
+const temChave=()=>{try{return !!localStorage.getItem(KK)}catch(e){return false}};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();if(ver||!temChave())return;instE=e;$('bInst').hidden=false});
+$('bInst').onclick=async()=>{if(!instE)return;const e=instE;instE=null;$('bInst').hidden=true;e.prompt();const r=await e.userChoice.catch(()=>null);if(r&&r.outcome==='accepted')toast('App instalada: abra-a pelo ícone "Terrenos" no ecrã inicial.',6000)};
+addEventListener('appinstalled',()=>{instE=null;$('bInst').hidden=true});
+if(!ver&&'serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
 addEventListener('hashchange',()=>location.reload());
 aplicar();
