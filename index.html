@@ -33,6 +33,15 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;padding:8px 10px;bor
 .item small{color:var(--mute);display:block}
 .anoc{background:rgba(16,32,26,.85);padding:5px;border-radius:8px;display:flex;flex-direction:column;gap:4px}.anoc select{font-size:13px;padding:4px;max-width:150px;width:auto}.anoc input{width:140px}body.imprimir .anoc{display:none}
 .mleg{background:rgba(16,32,26,.82);color:#fff;font-size:12px;line-height:1.5;padding:5px 8px;border-radius:8px}.mleg svg{vertical-align:middle;margin-right:5px}
+.gpsbt button{width:30px;height:30px;min-height:0;padding:0;border:0;border-radius:2px;background:#fff;color:#333;display:flex;align-items:center;justify-content:center}
+.gpsbt button:hover{background:#f4f4f4}.gpsbt.on button{color:#1a73e8}
+.gpsb{background:rgba(16,32,26,.9);color:#fff;font-size:13px;line-height:1.4;padding:7px 9px;border-radius:8px;max-width:min(340px,calc(100vw - 90px))}
+.gpsb b{color:var(--lime)}.gpsb i{color:#ffd166;font-style:normal}
+.gpsb .gbt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.gpsb .gac{flex:1 1 auto;font-size:11.5px;opacity:.8}
+.gpsb button{min-height:0;font-size:12.5px;padding:5px 10px;border-radius:6px;border:1px solid #ffffff55;background:transparent;color:#fff}
+.gpsb .gab{background:var(--lime);border-color:var(--lime);color:#10201a;font-weight:600}
+body.imprimir .gpsb,body.imprimir .gpsbt{display:none}
 body.imprimir .mleg{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{padding:6px 10px;border-radius:16px;font-size:14px;display:inline-flex;align-items:center;gap:6px}.chips button.on{border-color:var(--accent);background:var(--accent);color:#10201a}.chips i,.dot{display:inline-block;width:10px;height:10px;border-radius:50%}.dot{margin-right:7px}.chips .mapa{margin-left:auto}
 .opc{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 10px}.opc label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;padding:5px 0}.opc input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
@@ -94,6 +103,7 @@ dl{grid-template-columns:1fr;gap:0}dt{font-size:12.5px;margin-top:9px;text-trans
 .grid2{grid-template-columns:1fr}
 .anoc{padding:4px}.anoc select{font-size:12px;max-width:118px}.anoc input{width:110px}
 .mleg{font-size:11px;padding:4px 6px;line-height:1.4}.mleg svg{width:18px}
+body.gps .mleg{display:none!important}.gpsb{font-size:12.5px;padding:6px 8px}
 .lbl{font-size:10.5px;max-width:96px;padding:2px 5px}.nm{font-size:12px}
 .leaflet-control-layers-expanded{max-height:50vh;overflow:auto;font-size:13px}
 }

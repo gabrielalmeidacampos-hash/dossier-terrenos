@@ -49,7 +49,7 @@ async function carregar(){
 let selId=db.terrenos[0]?.id||null, q='', vista=ver?'t':'l';
 function aplicar(){document.body.classList.toggle('vl',vista==='l');render();map.invalidateSize();draw(true);scrollTo(0,0);$('side').scrollTop=0}
 function abrir(id){selId=id;if(vista!=='t')history.pushState({t:1},'');vista='t';aplicar()}
-let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!pr){map.invalidateSize();if(vista==='l')draw(true)}},300)});
+let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!pr){map.invalidateSize();if(vista==='l'&&gpsW===null)draw(true)}},300)});
 addEventListener('popstate',()=>{if(vista==='t'&&!ver){vista='l';aplicar()}});
 const cur=()=>db.terrenos.find(t=>t.id===selId);
 const centro=t=>t.polys.length?(c=>[c.lat,c.lng])(L.latLngBounds(t.polys.flat()).getCenter()):t.ponto||null;
@@ -133,7 +133,7 @@ function legenda(){const el=legC.getContainer();if(!el)return;const t=vista==='t
   if(t){h+=SW('#ff6f59',0,'Terreno (levantamento)');if(t.artigos.some(a=>a.bupi))h+=SW('#ffd166',1,'Limite do artigo no BUPi');}
   else h=Object.values(CATS).map(([n,c])=>SW(c,0,n)).join('');
   el.innerHTML=h;el.style.display=h?'':'none'}
-function draw(fit){legenda();
+function draw(fit){legenda();if(fit)gpsSeg=false;
   layer.clearLayers();const polyOf=[];
   for(const t of db.terrenos){
     if(vista==='l'&&fc&&(fc==='venda'?!(t.venda&&/venda/i.test(t.venda.estado||'')):cat(t)!==fc))continue;
@@ -157,6 +157,7 @@ function draw(fit){legenda();
     }
   }
   if(fit){const t=vista==='t'&&cur();if(t&&t.polys.length)map.fitBounds(L.latLngBounds(t.polys.flat()),{padding:[pr?110:Math.min(150,map.getSize().x/3),pr?40:50],maxZoom:20});else if(t&&t.ponto)map.setView(t.ponto,18);else{const ps=[];layer.eachLayer(l=>{if(l instanceof L.Polygon)ps.push(l.getBounds())});const bb=ps.reduce((b,x)=>b?b.extend(x):L.latLngBounds(x.getSouthWest(),x.getNorthEast()),null);if(bb)map.fitBounds(bb,{padding:[30,30]});else if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[40,40],maxZoom:17})}}
+  gpsInfo();
 }
 
 function render(){
@@ -174,13 +175,14 @@ function render(){
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
-  <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button></div>
+  <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">Onde estou</button></div>
   <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
 `;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
   s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
-  $('bMapa').onclick=()=>{document.body.classList.toggle('vm');render();map.invalidateSize();draw(true)};
+  $('bMapa').onclick=()=>{document.body.classList.toggle('vm');if(!document.body.classList.contains('vm'))gpsDesliga();render();map.invalidateSize();draw(true)};
+  $('bGps').onclick=()=>{if(!document.body.classList.contains('vm')){document.body.classList.add('vm');render();map.invalidateSize();draw(true)}gpsLiga()};
 }
 
 function ficha(t){
@@ -332,13 +334,89 @@ async function imprimir(o){
   try{window.print()}catch(e){toast('Use o menu do navegador: Imprimir > Guardar como PDF.')}
   $('bVolta').onclick=fim;
 }
+// ---- GPS "Onde estou": a posição é usada só neste dispositivo e não é enviada para lado nenhum ----
+map.createPane('gps');map.getPane('gps').style.zIndex=660;map.getPane('gps').style.pointerEvents='none';
+const gpsL=L.layerGroup().addTo(map);
+let gpsW=null,gpsP=null,gpsPrim=false,gpsSeg=false,gpsAlvo=null,gpsAcc=null,gpsDot=null,gpsLin=null;
+const GPSO={enableHighAccuracy:true,maximumAge:5000,timeout:30000};
+const RUMOS=['norte','nordeste','este','sudeste','sul','sudoeste','oeste','noroeste'];
+const dirTxt=b=>RUMOS[Math.round(b/45)%8];
+const fmtD=m=>m<1000?Math.round(m)+' m':(m/1000).toLocaleString('pt-PT',{maximumFractionDigits:1})+' km';
+const MG=Math.PI/180*6371008.8; // metros por grau de latitude
+const dentro=(p,r)=>{let d=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[yi,xi]=r[i],[yj,xj]=r[j];if((yi>p[0])!==(yj>p[0])&&p[1]<(xj-xi)*(p[0]-yi)/(yj-yi)+xi)d=!d}return d};
+const dentroT=(p,t)=>t.polys.some(r=>dentro(p,r));
+function perto(p,t){ // limite e vértice do terreno mais próximos de p, num plano local em metros
+  const c=Math.cos(p[0]*Math.PI/180),xy=v=>[(v[1]-p[1])*MG*c,(v[0]-p[0])*MG],rb=(x,y)=>(Math.atan2(x,y)*180/Math.PI+360)%360;
+  let lim={d:Infinity},vt={d:Infinity};
+  t.polys.forEach((r,ri)=>r.forEach((v,j)=>{
+    const A=xy(v),B=xy(r[(j+1)%r.length]),dx=B[0]-A[0],dy=B[1]-A[1],l2=dx*dx+dy*dy,u=l2?Math.max(0,Math.min(1,-(A[0]*dx+A[1]*dy)/l2)):0,x=A[0]+u*dx,y=A[1]+u*dy,d=Math.hypot(x,y);
+    if(d<lim.d)lim={d,b:rb(x,y),ll:[p[0]+y/MG,p[1]+x/(MG*c)]};
+    const dv=Math.hypot(A[0],A[1]);if(dv<vt.d)vt={d:dv,b:rb(A[0],A[1]),n:pnome(t,ri,j)}}));
+  return {lim,vt};
+}
+const dT=(p,t)=>t.polys.length?(dentroT(p,t)?0:perto(p,t).lim.d):t.ponto?dist(p,t.ponto):Infinity;
+const gpsC=L.control({position:'bottomleft'});
+gpsC.onAdd=()=>{const d=L.DomUtil.create('div','gpsb');d.innerHTML='<div class="gtx"></div><div class="gbt"><span class="gac"></span><button type="button" class="gab" hidden>Abrir ficha</button><button type="button" class="gx">Desligar</button></div>';
+  L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+  d.querySelector('.gab').onclick=()=>{if(gpsAlvo)abrir(gpsAlvo)};d.querySelector('.gx').onclick=gpsDesliga;return d};
+const gpsB=L.control({position:'topleft'});
+gpsB.onAdd=()=>{const d=L.DomUtil.create('div','leaflet-bar gpsbt');d.innerHTML='<button type="button" title="Onde estou (GPS)" aria-label="Onde estou (GPS)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg></button>';
+  L.DomEvent.disableClickPropagation(d);d.firstChild.onclick=gpsLiga;return d};
+gpsB.addTo(map);
+map.on('dragstart',()=>{gpsSeg=false}); // quem arrasta o mapa deixa de o ver seguir a posição
+const gpsTx=(a,b)=>{const d=gpsC.getContainer();if(!d)return;if(a!=null)d.querySelector('.gtx').innerHTML=a;if(b!=null)d.querySelector('.gac').textContent=b};
+function gpsLiga(){
+  if(!navigator.geolocation||!window.isSecureContext){toast('Este navegador não dá acesso à localização.');return}
+  gpsSeg=true;
+  if(gpsW!==null){if(gpsP)map.setView(gpsP.p,Math.max(map.getZoom(),17));return}
+  gpsPrim=true;document.body.classList.add('gps');gpsB.getContainer().classList.add('on');gpsC.addTo(map);
+  gpsTx('A procurar a sua posição…','A localização é usada só neste dispositivo e não é enviada para lado nenhum.');
+  gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO);
+}
+function gpsDesliga(){if(typeof gpsW==='number')navigator.geolocation.clearWatch(gpsW);gpsW=gpsP=gpsAlvo=gpsDot=gpsAcc=gpsLin=null;gpsL.clearLayers();gpsC.remove();document.body.classList.remove('gps');gpsB.getContainer().classList.remove('on')}
+function gpsOk(pos){const c=pos.coords;gpsP={p:[c.latitude,c.longitude],acc:c.accuracy||0};
+  if(!gpsDot){gpsAcc=L.circle(gpsP.p,{pane:'gps',radius:gpsP.acc,color:'#4da3ff',weight:1,fillColor:'#4da3ff',fillOpacity:.15,interactive:false}).addTo(gpsL);gpsDot=L.circleMarker(gpsP.p,{pane:'gps',radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(gpsL)}
+  else{gpsAcc.setLatLng(gpsP.p).setRadius(gpsP.acc);gpsDot.setLatLng(gpsP.p)}
+  if(gpsPrim){gpsPrim=false;gpsCentra()}else if(gpsSeg)map.panInside(gpsP.p,{padding:[60,60]});
+  gpsInfo()}
+function gpsErro(e){ // só a recusa de autorização desliga; as falhas de sinal são passageiras e o GPS continua a tentar
+  if(e.code===1){toast('A app não tem autorização para usar a localização. Permita-a para este site (no cadeado ao lado do endereço) e tente de novo.',8000);gpsDesliga();return}
+  if(!gpsP)gpsTx(e.code===3?'O GPS está a demorar. Num sítio aberto apanha sinal mais depressa…':'Ainda sem posição. Confirme que a localização do telemóvel está ligada.')}
+function gpsCentra(){const p=gpsP.p,t=vista==='t'&&cur();
+  if(t&&(t.polys.length||t.ponto)&&dT(p,t)<1500)map.fitBounds((t.polys.length?L.latLngBounds(t.polys.flat()):L.latLngBounds([t.ponto,t.ponto])).extend(p),{padding:[40,40],maxZoom:19});
+  else map.setView(p,Math.max(map.getZoom(),17))}
+function gpsInfo(){
+  if(gpsW===null||!gpsP)return;
+  const p=gpsP.p,acc=gpsP.acc,sel=vista==='t'&&cur(),com=db.terrenos.filter(t=>t.polys.length||t.ponto);
+  const den=com.find(t=>t.polys.length&&dentroT(p,t));
+  const alvo=sel&&(sel.polys.length||sel.ponto)?sel:den||com.reduce((m,t)=>!m||dT(p,t)<dT(p,m)?t:m,null);
+  let h,ir=null;gpsAlvo=null;
+  if(!alvo)h='Ainda não há terrenos com localização.';
+  else{
+    const nm=`<b>${esc(alvo.nome)}</b>`,este=alvo===sel;
+    if(alvo.polys.length){const z=perto(p,alvo),inn=dentroT(p,alvo);
+      if(inn)h=`Está dentro ${este?'deste terreno':'de '+nm}. O limite mais perto fica a ${fmtD(z.lim.d)}, para ${dirTxt(z.lim.b)}.`;
+      else{h=(este?'Está fora deste terreno. O limite fica':`Terreno mais perto: ${nm}. O limite fica`)+` a ${fmtD(z.lim.d)}, para ${dirTxt(z.lim.b)}.`;ir=z.lim.ll}
+      if(inn||z.lim.d<100)h+=` Vértice mais perto: ${z.vt.n}, a ${fmtD(z.vt.d)}, para ${dirTxt(z.vt.b)}.`;
+      if(z.lim.d<acc)h+=' <i>Está mais perto do limite do que a precisão do GPS: pode estar do outro lado.</i>';
+    }else{const d=dist(p,alvo.ponto);
+      if(d<=Math.max(30,acc))h=`Está no local ${este?'deste terreno':'de '+nm}.`;
+      else{h=(este?'Este terreno fica':`Terreno mais perto: ${nm}. Fica`)+` a ${fmtD(d)}, para ${dirTxt(rumo(p,alvo.ponto))}.`;ir=alvo.ponto}}
+    if(!ver){if(!sel)gpsAlvo=alvo.id;else if(den&&den!==sel){h+=`<br>Está dentro de <b>${esc(den.nome)}</b>.`;gpsAlvo=den.id}}
+  }
+  gpsTx(h,`GPS ±${fmtD(acc)}${acc>30?': ainda pouco preciso, espere uns segundos ao ar livre':''}`);
+  const ab=gpsC.getContainer()&&gpsC.getContainer().querySelector('.gab');if(ab)ab.hidden=!gpsAlvo;
+  if(ir&&dist(p,ir)<5000){if(gpsLin)gpsLin.setLatLngs([p,ir]);else gpsLin=L.polyline([p,ir],{pane:'gps',color:'#4da3ff',weight:2.5,dashArray:'5 7',interactive:false}).addTo(gpsL)}
+  else if(gpsLin){gpsL.removeLayer(gpsLin);gpsLin=null}
+}
+document.addEventListener('visibilitychange',()=>{if(gpsW===null)return;if(document.hidden){if(typeof gpsW==='number'){navigator.geolocation.clearWatch(gpsW);gpsW='pausa'}}else if(gpsW==='pausa')gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO)});
 // ---- exportação ----
 function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 $('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',features:db.terrenos.filter(t=>t.polys.length).map(t=>({type:'Feature',properties:{nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,area_m2:Math.round(area(t.polys)),artigos:t.artigos.map(a=>`${a.tipo} ${a.numero}`).join('; ')},geometry:{type:'MultiPolygon',coordinates:t.polys.map(p=>[[...p,p[0]].map(([a,b])=>[b,a])])}}))},'application/geo+json');
 
 function $(i){return document.getElementById(i)}
-let tt;function toast(m){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)}
+let tt;function toast(m,ms=3500){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',ms)}
 
 if(ver){document.querySelector('h1').textContent='Ficha de terreno';document.title='Terreno '+ver.nome}
 addEventListener('hashchange',()=>location.reload());
