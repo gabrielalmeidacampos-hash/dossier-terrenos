@@ -42,7 +42,7 @@ async function carregar(){
     catch(e){msg=navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Recarregue a página daqui a pouco.';return}
     const key=await crypto.subtle.importKey('raw',bin(k),'AES-GCM',false,['decrypt']);
     const d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(f.iv)},key,bin(f.ct))));
-    db={terrenos:d.terrenos||[]};msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;
+    db={terrenos:d.terrenos||[]};msg='Ainda não há terrenos.';selId=db.terrenos[0]?.id||null;aplicaAtual();
     if(copia||navigator.onLine===false)toast('Sem rede: está a ver a última versão guardada neste dispositivo.',6000);
   }catch(e){msg='Não foi possível abrir os dados. A chave deste dispositivo pode estar errada: abra de novo o link-chave.'}
 }
@@ -118,6 +118,7 @@ L.control.layers({'Ortofoto DGT 2025':dgt25,'Ortofoto Câmara 2023':orto,'Satél
   'PDM Pombal: REN':pdm('PG_REN'),
   'PDM Pombal: condicionantes gerais':pdm('PG_CondicionantesGerais',.8),
   'Perigosidade de incêndio rural (atual)':new Esri('https://sig.cm-pombal.pt/arcgis/rest/services/GTF/Perig_estrutural/MapServer',{opacity:.55,maxZoom:21,minZoom:11,attribution:'© Município de Pombal'}),
+  'BUPi: prédios registados (Mapa Público, atual)':new Esri('https://geo.bupi.gov.pt/gisbupi/rest/services/opendata/RGG_Query/MapServer',{opacity:.7,maxZoom:21,minZoom:14,attribution:'BUPi (Mapa Público)'}),
   'Faixas de gestão de combustível':new Esri('https://sig.cm-pombal.pt/arcgis/rest/services/PMDFCI/FGC_POMBAL_PMDFCI/MapServer',{opacity:.6,maxZoom:21,minZoom:11,attribution:'© Município de Pombal'})},{collapsed:true}).addTo(map);
 anoC.addTo(map);
 L.control.scale({imperial:false}).addTo(map);
@@ -179,7 +180,7 @@ function render(){
   }
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
-  ${db.terrenos.length?'<button id="bQuadro" type="button">Quadro-resumo e Excel</button>':''}
+  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">Quadro-resumo e Excel</button><button id="bAtz" type="button">Verificar atualizações</button></div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
   <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">Onde estou</button></div>
   <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>`}</div>
@@ -187,6 +188,7 @@ function render(){
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
   if($('bQuadro'))$('bQuadro').onclick=abreQ;
+  if($('bAtz'))$('bAtz').onclick=abreAtz;
   s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
   $('bMapa').onclick=()=>{document.body.classList.toggle('vm');if(!document.body.classList.contains('vm'))gpsDesliga();render();map.invalidateSize();draw(true)};
   $('bGps').onclick=()=>{if(!document.body.classList.contains('vm')){document.body.classList.add('vm');render();map.invalidateSize();draw(true)}gpsLiga()};
@@ -210,7 +212,7 @@ function ficha(t){
   </dl>
   <h3>Artigos matriciais</h3>
   ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
-   ${a.bupi?`<div class="hint"><span style="color:#ffd166">┅</span> BUPi: processo n.º ${esc(a.bupi.proc)}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)</div>`:''}
+   ${a.bupi?`<div class="hint"><span style="color:#ffd166">┅</span> BUPi: processo n.º ${esc(a.bupi.proc)}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)${t.verif?`, confirmado a ${dataPT(t.verif)}`:''}</div>`:''}
    ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
    ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
   ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
@@ -442,6 +444,141 @@ function rgDesenha(){const g=rg.g,P=rg.pts,o={pane:'gps',interactive:false};g.cl
   c.querySelector('.gtx').innerHTML=!P.length?'Toque no mapa para marcar pontos. Perto do vértice de um terreno, o ponto fica exatamente no vértice.':
     P.length===1?'1 ponto. Toque no ponto seguinte.':`Comprimento: <b>${fmtM(tot)}</b>${P.length>=3?`<br>Área, fechando a figura: <b>${fmtA(ringArea(P))}</b> (perímetro ${fmtM(tot+dist(P[P.length-1],P[0]))})`:''}`;
   c.querySelector('.rgu').disabled=c.querySelector('.rgl').disabled=!P.length}
+// ---- verificar atualizações: núcleo (BUPi e PDM/RAN/REN da Câmara) ----
+const fetchT=async(u,ms)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return r}finally{clearTimeout(t)}};
+const pool=async(fs,n)=>{const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,fs.length)},async()=>{while(i<fs.length){const k=i++;out[k]=await fs[k]()}}));return out};
+const PDM_SV=[['solo','PO_ClassificacaoSolo','all:4,5,6,7,8'],['ran','PG_RAN','all'],['ren','PG_REN','all']];
+const SOLO_N={'Aglomerados Rurais: Aglomerados Rurais':'aglomerado rural (solo rústico)','Solo Rústico: EF: Espaço de Uso Múltiplo Agrícola e Florestal - Tipo II':'solo rústico, espaço de uso múltiplo agrícola e florestal (tipo II)','Solo Rústico: Espaços agrícolas: Espaço agrícola de produção':'solo rústico, espaço agrícola de produção','Solo Rústico: Espaços florestais: Espaço Florestal de Conservação':'solo rústico, espaço florestal de conservação','Solo Rústico: Espaços florestais: Espaço Florestal de Produção':'solo rústico, espaço florestal de produção','Solo Urbano: Espaços urbanos de baixa densidade':'solo urbano, espaços urbanos de baixa densidade','Solo Urbano: Espaços verdes':'solo urbano, espaços verdes','Áreas de Edificação Dispersa: Áreas de Edificação Dispersa':'área de edificação dispersa (solo rústico)'};
+const REN_N={AMI:'áreas de máxima infiltração',ARE:'áreas com risco de erosão',CLA:'cabeceiras das linhas de água',LCA:'leitos dos cursos de água',ZAC:'zonas ameaçadas pelas cheias',AIV:'áreas de instabilidade de vertentes',ZAM:'zonas ameaçadas pelo mar',AEPRA:'áreas estratégicas de proteção e recarga de aquíferos'};
+const chaveR=(s,r)=>{const a=r.attributes||{};return s==='solo'?r.layerName+': '+(a.descricao||r.value||''):s==='ren'?(a.tipologia||r.value):r.layerName};
+// assinatura dos polígonos do PDM que tocam o terreno: se a Câmara alterar algum, a área ou o perímetro mudam
+const assin=(s,rs)=>rs.map(r=>{const a=r.attributes||{};return [s,r.layerId,chaveR(s,r),a.objectid_1,a.objectid,a.st_area_sh,a.st_length_].join('~')}).sort().join('|');
+async function idf(svc,lay,geom,gtype,ext){
+  const u=PDM+svc+'/MapServer/identify?'+new URLSearchParams({geometry:geom,geometryType:gtype,sr:4326,layers:lay,tolerance:0,mapExtent:ext,imageDisplay:'800,800,96',returnGeometry:false,f:'json'});
+  for(let i=0;;i++){try{const d=await(await fetchT(u,40000)).json();if(d.error)throw new Error(d.error.message||'erro');return d.results||[]}catch(e){if(i>=2)throw e;await new Promise(r=>setTimeout(r,1000*(i+1)))}}
+}
+async function pdmAgora(t){ // classes do PDM, RAN e REN que tocam o (primeiro) polígono do terreno
+  const r=t.polys[0],lo=r.map(p=>p[1]),la=r.map(p=>p[0]);
+  const ext=[Math.min(...lo)-.01,Math.min(...la)-.01,Math.max(...lo)+.01,Math.max(...la)+.01].join(',');
+  const geom=JSON.stringify({rings:[[...r,r[0]].map(p=>[p[1],p[0]])],spatialReference:{wkid:4326}});
+  const res={};for(const [s,svc,lay] of PDM_SV)res[s]=await idf(svc,lay,geom,'esriGeometryPolygon',ext);
+  return {r,ext,res,sig:PDM_SV.map(([s])=>assin(s,res[s])).join('#')};
+}
+function amostraPts(r){ // grelha 7x7 dentro do polígono (como no estudo de 19-12-2026)
+  const lo=r.map(p=>p[1]),la=r.map(p=>p[0]),x0=Math.min(...lo),x1=Math.max(...lo),y0=Math.min(...la),y1=Math.max(...la),pts=[];
+  for(let i=0;i<7;i++)for(let j=0;j<7;j++){const q=[y0+(j+.5)*(y1-y0)/7,x0+(i+.5)*(x1-x0)/7];if(dentro(q,r))pts.push(q)}
+  if(pts.length<5){let b=null,bd=Infinity;const cy=(y0+y1)/2,cx=(x0+x1)/2;
+    for(let i=0;i<21;i++)for(let j=0;j<21;j++){const q=[y0+(j+.5)*(y1-y0)/21,x0+(i+.5)*(x1-x0)/21],dd=(q[0]-cy)**2+(q[1]-cx)**2;if(dd<bd&&dentro(q,r)){bd=dd;b=q}}
+    pts.push(b||r[0])}
+  return pts;
+}
+async function pdmFracoes(c,n=6){ // percentagens por amostragem de pontos
+  const o={};let pts=null;
+  for(const [s,svc,lay] of PDM_SV){const cls=[...new Set(c.res[s].map(x=>chaveR(s,x)))].sort();
+    if(!cls.length){o[s]={};continue}
+    if(cls.length===1&&s==='solo'){o[s]={[cls[0]]:1};continue}
+    pts=pts||amostraPts(c.r);const cnt={};
+    await pool(pts.map(q=>async()=>{const rs=await idf(svc,lay,`${q[1]},${q[0]}`,'esriGeometryPoint',c.ext);const ks=[...new Set(rs.map(x=>chaveR(s,x)))];(ks.length?ks:['(nenhum)']).forEach(k=>cnt[k]=(cnt[k]||0)+1)}),n);
+    o[s]={};for(const k of Object.keys(cnt).sort())o[s][k]=Math.round(cnt[k]/pts.length*100)/100;
+    for(const k of cls)if(!(k in o[s]))o[s][k]=.01}
+  return o;
+}
+const capT=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function textoPDM(o,data){
+  const nome=k=>SOLO_N[k]||k.toLowerCase().replace(/: /g,', ');
+  const solo=Object.entries(o.solo||{}).filter(([k])=>!/^Aglomerados Urbanos/.test(k)).sort((a,b)=>b[1]-a[1]);
+  const ts=solo.length===1?nome(solo[0][0]):solo.map(([k,v])=>`${nome(k)} (${v<.05?'pequena parte':'~'+Math.round(v*100)+'%'})`).join('; ');
+  const pc=v=>v>=.99?'todo o terreno':v<.05?'uma pequena parte':'cerca de '+Math.round(v*100)+'%';
+  const ran=o.ran||{},temRan=Object.keys(ran).some(k=>k!=='(nenhum)');
+  const tr=temRan?`RAN: ${pc(1-(ran['(nenhum)']||0))}${ran['Aproveitamentos Hidroagrícolas']?', em aproveitamento hidroagrícola':''}`:'fora da RAN';
+  const ren=o.ren||{},tips=Object.entries(ren).filter(([k])=>k!=='(nenhum)').sort((a,b)=>b[1]-a[1]).map(([k])=>REN_N[k]||k);
+  const te=tips.length?`REN: ${pc(1-(ren['(nenhum)']||0))} (${tips.join(', ')})`:'fora da REN';
+  return `${capT(ts||'sem classificação no PDM')}. ${capT(tr)}; ${te}. (PDM de Pombal em vigor, consultado a ${data}; percentagens aproximadas)`;
+}
+const semData=s=>String(s||'').replace(/consultado a [\d-]+/,'');
+// BUPi: limites atuais dos artigos de um terreno (consulta por área, que é a que o servidor do BUPi aceita)
+const BUPI_Q='https://geo.bupi.gov.pt/gisbupi/rest/services/opendata/RGG_Query/MapServer/0/query';
+const FREG_DICOFRE={pombal:'101509'};
+const mtzA=a=>`${(a.tipo||'?')[0].toUpperCase()}-${a.numero}`;
+async function bupiAgora(t){
+  const pts=[...t.polys.flat(),...t.artigos.filter(a=>a.bupi).flatMap(a=>a.bupi.anel)];if(!pts.length)return null;
+  const la=pts.map(p=>p[0]),lo=pts.map(p=>p[1]),m=.0005;
+  const u=BUPI_Q+'?'+new URLSearchParams({where:'1=1',geometry:[Math.min(...lo)-m,Math.min(...la)-m,Math.max(...lo)+m,Math.max(...la)+m].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'processoid,numeromatriz,dicofre',returnGeometry:true,outSR:4326,f:'json'});
+  let d;for(let i=0;;i++){try{d=await(await fetchT(u,40000)).json();if(d.error)throw new Error(d.error.message||'erro');break}catch(e){if(i>=2)throw e;await new Promise(r=>setTimeout(r,1000*(i+1)))}}
+  const fs=(d.features||[]).map(f=>{const rings=((f.geometry||{}).rings||[]).map(r=>r.map(([x,y])=>[+y.toFixed(7),+x.toFixed(7)]));const anel=rings.reduce((b,r)=>ringArea(r)>ringArea(b)?r:b,rings[0]||[]);
+    if(anel.length>1&&anel[0][0]===anel[anel.length-1][0]&&anel[0][1]===anel[anel.length-1][1])anel.pop();
+    return {mtz:String(f.attributes.numeromatriz||''),dicofre:String(f.attributes.dicofre||''),proc:String(f.attributes.processoid),anel}});
+  const out={};
+  for(const a of t.artigos){if(!/^[RM]/i.test(a.tipo||''))continue;
+    const dc=FREG_DICOFRE[String(a.freguesia||t.freguesia||'').toLowerCase()];
+    const c=fs.filter(f=>f.mtz===mtzA(a)&&(!dc||f.dicofre===dc)&&f.anel.length>=3);
+    const f=c.find(x=>a.bupi&&x.proc===String(a.bupi.proc))||c.sort((x,y)=>ringArea(y.anel)-ringArea(x.anel))[0];
+    out[mtzA(a)]=f?{proc:f.proc,area:Math.round(ringArea(f.anel)),anel:f.anel}:null}
+  return out;
+}
+const bupiMudou=(v,n)=>!v!==!n||(v&&n&&(String(v.proc)!==String(n.proc)||Math.abs(ringArea(v.anel)-ringArea(n.anel))>1||v.anel.length!==n.anel.length));
+
+// ---- verificar atualizações (só para o dono): o que mudou fica guardado neste aparelho, por cima do dossier ----
+const KA='dossierTerrenos.atual';
+const atualG=()=>{try{return JSON.parse(localStorage.getItem(KA))||{}}catch(e){return {}}};
+const dataPT=d=>{const x=new Date(d);return `${String(x.getDate()).padStart(2,'0')}-${String(x.getMonth()+1).padStart(2,'0')}-${x.getFullYear()}`};
+const plT=(n,a,b)=>n+' '+(n===1?a:b);
+const bupiBase=v=>v?v.proc+':'+Math.round(ringArea(v.anel)):'-';
+function aplicaAtual(){const g=atualG();
+  for(const t of db.terrenos){
+    if(!t._m)t._m={pdm:t.pdm,sig:t.pdmSig||'',b:Object.fromEntries(t.artigos.map(a=>[mtzA(a),a.bupi||null]))};
+    t.pdm=t._m.pdm;t.pdmSig=t._m.sig;for(const a of t.artigos){const v=t._m.b[mtzA(a)];if(v)a.bupi=v;else delete a.bupi}
+    const p=(g.pdm||{})[t.id];if(p&&p.base===t._m.sig){t.pdm=p.txt;t.pdmSig=p.sig}
+    const b=(g.bupi||{})[t.id]||{};for(const a of t.artigos){const o=b[mtzA(a)];if(o&&o.v&&o.base===bupiBase(t._m.b[mtzA(a)]))a.bupi=o.v}
+    t.verif=(g.ok||{})[t.id]||null;t._q=null}}
+async function verificaT(t,hoje){const r={t,ok:true,pdm:null,bupi:[]};
+  try{const n=await bupiAgora(t);if(n)for(const a of t.artigos){const k=mtzA(a);if(!(k in n))continue;const v=a.bupi||null,w=n[k];
+      if(!w&&v)r.bupi.push({k,tipo:'sumiu',v});else if(w&&bupiMudou(v,w))r.bupi.push({k,tipo:v?'mudou':'novo',v,w})}}
+  catch(e){r.ok=false}
+  if(t.polys.length&&t.pdm)try{const c=await pdmAgora(t);
+      if(c.sig===t.pdmSig)r.pdm={igual:true,sig:c.sig,txt:t.pdm.replace(/consultado a [\d-]+/,'consultado a '+hoje)};
+      else{const txt=textoPDM(await pdmFracoes(c,4),hoje);r.pdm={igual:semData(txt)===semData(t.pdm),sig:c.sig,txt,antes:t.pdm}}}
+    catch(e){r.ok=false}
+  return r}
+let atzCorre=false;
+function abreAtz(){const q=$('quadro');q.innerHTML=`<div class="qtop"><h2>Verificar atualizações</h2><button id="qFecha" type="button">Fechar</button></div>
+  <p class="hint">A app volta a consultar, para cada terreno, o BUPi (limites dos artigos) e a Câmara (PDM, RAN e REN), e compara com o que está no dossier. Também apaga as cópias dos mapas guardadas neste aparelho, para que os mapas da Câmara voltem a ser descarregados. Demora menos de um minuto.</p>
+  <div id="atzP" class="art"></div><div id="atzR"></div>`;
+  q.hidden=false;document.body.classList.add('q');history.pushState({q:1},'');scrollTo(0,0);$('qFecha').onclick=()=>history.back();
+  verificar()}
+async function verificar(){if(atzCorre)return;atzCorre=true;const P=h=>{const e=$('atzP');if(e)e.innerHTML=h};
+  try{
+    P('A descarregar a versão mais recente do dossier…');await carregar();aplicaAtual();
+    const T=db.terrenos.filter(t=>t.polys.length),hoje=dataPT(Date.now());let n=0;
+    P(`A consultar o BUPi e a Câmara: 0 de ${T.length} terrenos…`);
+    const res=await pool(T.map(t=>async()=>{const r=await verificaT(t,hoje);P(`A consultar o BUPi e a Câmara: ${++n} de ${T.length} terrenos…`);return r}),3);
+    const okN=res.filter(r=>r.ok).length;
+    if(!okN){P('<b>Não foi possível consultar o BUPi nem a Câmara.</b> Confirme que tem rede e tente de novo.');return}
+    const g=atualG();g.quando=new Date().toISOString();g.pdm=g.pdm||{};g.bupi=g.bupi||{};g.ok=g.ok||{};
+    for(const r of res){const t=r.t;
+      if(r.pdm)g.pdm[t.id]={txt:r.pdm.txt,sig:r.pdm.sig,base:t._m.sig};
+      for(const x of r.bupi)if(x.w)(g.bupi[t.id]=g.bupi[t.id]||{})[x.k]={v:x.w,base:bupiBase(t._m.b[x.k])};
+      if(r.ok)g.ok[t.id]=g.quando}
+    try{localStorage.setItem(KA,JSON.stringify(g))}catch(e){}
+    aplicaAtual();
+    let mapas=false;if('caches' in window){try{mapas=await caches.delete('dossier-mapas-v1')}catch(e){}}
+    map.eachLayer(l=>{if(l.redraw)l.redraw()});
+    const pm=res.filter(r=>r.pdm&&!r.pdm.igual),bm=res.flatMap(r=>r.bupi.map(x=>({...x,t:r.t}))),falhas=res.filter(r=>!r.ok);
+    const nB=res.reduce((s,r)=>s+r.t.artigos.filter(a=>a.bupi).length,0);
+    const m2=v=>Math.round(ringArea(v.anel)).toLocaleString('pt-PT')+' m²';
+    $('atzR')&&($('atzR').innerHTML=`<h3>Resultado de ${hoje}, ${new Date().toTimeString().slice(0,5)}</h3>
+     <p><b>PDM, RAN e REN:</b> ${pm.length?`alterações em ${plT(pm.length,'terreno','terrenos')}:`:`sem alterações nos ${res.filter(r=>r.pdm).length} terrenos verificados.`}</p>
+     ${pm.length?`<ul>${pm.map(r=>`<li><b>${esc(r.t.nome)}</b><br><span class="hint">Antes:</span> ${esc(semData(r.pdm.antes))}<br><span class="hint">Agora:</span> ${esc(semData(r.pdm.txt))}</li>`).join('')}</ul>`:''}
+     <p><b>BUPi:</b> ${bm.length?`alterações em ${plT(bm.length,'artigo','artigos')}:`:`sem alterações (${nB} artigos com limite registado no BUPi).`}</p>
+     ${bm.length?`<ul>${bm.map(x=>`<li><b>${esc(x.t.nome)}</b>, ${esc(x.k)}: ${x.tipo==='novo'?`passou a estar no BUPi (processo n.º ${esc(x.w.proc)}, ${m2(x.w)})`:x.tipo==='mudou'?`o limite mudou (${m2(x.v)} → ${m2(x.w)}${x.v.proc!==x.w.proc?`, processo n.º ${esc(x.w.proc)}`:''})`:'já não aparece no BUPi (fica o limite antigo no mapa)'}</li>`).join('')}</ul>`:''}
+     <p><b>Mapas:</b> ${mapas?'as cópias guardadas neste aparelho foram apagadas; os mapas voltam a ser descarregados.':'os mapas da Câmara e do BUPi vêm sempre do servidor quando há rede.'}</p>
+     ${falhas.length?`<p class="hint">Não foi possível verificar ${plT(falhas.length,'terreno','terrenos')}: ${falhas.map(r=>esc(r.t.nome)).join(', ')}. Tente de novo mais tarde.</p>`:''}
+     ${pm.length||bm.length?'<p class="hint">O que mudou já aparece neste aparelho (mapa, ficha, PDF e links de partilha). Para passar também aos outros aparelhos com a chave, é preciso atualizar o dossier.</p>':''}`);
+    P(`<b>Verificação concluída.</b> ${pm.length+bm.length?`Há ${plT(pm.length+bm.length,'alteração','alterações')}.`:'Não há alterações.'}`);
+    toast(pm.length+bm.length?'Verificação concluída: há alterações.':'Verificação concluída: não há alterações.',5000);
+    render();draw();
+  }catch(e){P('<b>A verificação falhou.</b> Tente de novo daqui a pouco.')}
+  finally{atzCorre=false}}
 // ---- exportação ----
 function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};

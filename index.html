@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.arcgisonline.com https://*.arcgis.com https://tile.openstreetmap.org https://sig.cm-pombal.pt https://*.dgterritorio.gov.pt; connect-src 'self' https://sig.cm-pombal.pt; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://geo.bupi.gov.pt https://*.arcgisonline.com https://*.arcgis.com https://tile.openstreetmap.org https://sig.cm-pombal.pt https://*.dgterritorio.gov.pt; connect-src 'self' https://sig.cm-pombal.pt https://geo.bupi.gov.pt; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dossier de Terrenos</title>
 <meta name="claude:search" content="Dossier pessoal de terrenos: mapa de satélite com o polígono de cada terreno, área, artigos matriciais, confrontações, PDM, relevo LiDAR e ficha em PDF para partilhar.">
@@ -47,7 +47,8 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;padding:8px 10px;bor
 body.imprimir .gpsb,body.imprimir .gpsbt{display:none}
 .gpsb button:disabled{opacity:.45}
 #map.medir,#map.medir .leaflet-interactive{cursor:crosshair}
-#bQuadro{width:100%;margin:0 0 4px;min-height:36px;padding:6px 10px;font-size:13.5px}
+.lbt{margin:0 0 4px}.lbt button{flex:1 1 auto;min-height:36px;padding:6px 10px;font-size:13.5px}.lbh{margin:0 0 6px;font-size:12.5px}
+#atzP{margin:10px 0}#atzR ul{padding-left:18px}#atzR li{margin:6px 0}
 #quadro{position:fixed;inset:0;z-index:1500;background:var(--bg);color:var(--ink);overflow:auto;padding:14px 16px 30px}
 #quadro .qtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #quadro h2{margin:0;flex:1 1 auto}

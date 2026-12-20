@@ -1,8 +1,10 @@
 // Dossier de Terrenos: a app abre sem rede com a última versão guardada neste dispositivo,
-// e as imagens de mapa já vistas (ortofotos da DGT e da Câmara, PDM) ficam guardadas para usar no campo.
+// e as imagens de mapa já vistas (ortofotos da DGT e da Câmara, PDM, BUPi) ficam guardadas para usar no campo.
+// Os mapas da Câmara e do BUPi vêm sempre do servidor quando há rede (podem mudar); a cópia só serve sem rede.
 const APP='dossier-app-v1',MAPAS='dossier-mapas-v1',FONTES='dossier-fontes-v1';
 const BASE=['./','index.html','app.js','dados.enc','manifest.webmanifest','icons/icon-192.png','lib/leaflet/leaflet.js','lib/leaflet/leaflet.css','lib/leaflet/images/layers.png','lib/leaflet/images/layers-2x.png'];
-const MAPA_HOSTS=['geo.dgterritorio.gov.pt','ortos.dgterritorio.gov.pt','cartografia.dgterritorio.gov.pt','sig.cm-pombal.pt'];
+const MAPA_HOSTS=['geo.dgterritorio.gov.pt','ortos.dgterritorio.gov.pt','cartografia.dgterritorio.gov.pt','sig.cm-pombal.pt','geo.bupi.gov.pt'];
+const FRESCOS=['sig.cm-pombal.pt','geo.bupi.gov.pt'];
 const FONTE_HOSTS=['fonts.googleapis.com','fonts.gstatic.com'];
 const MAX_MAPAS=2500,VALIDADE=90*864e5; // até 2500 imagens de mapa (~50 MB); renovadas ao fim de 90 dias quando há rede
 
@@ -13,7 +15,7 @@ self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
   const u=new URL(r.url);
   if(u.origin===location.origin)e.respondWith(rede(e));
-  else if(MAPA_HOSTS.includes(u.hostname)&&r.destination==='image')e.respondWith(guardado(e,MAPAS,true));
+  else if(MAPA_HOSTS.includes(u.hostname)&&r.destination==='image')e.respondWith(FRESCOS.includes(u.hostname)?fresco(e):guardado(e,MAPAS,true));
   else if(FONTE_HOSTS.includes(u.hostname))e.respondWith(guardado(e,FONTES,false));
 });
 
@@ -45,5 +47,18 @@ async function guardado(e,nome,mapa){
     e.waitUntil(c.put(r.url,y.clone()).then(()=>{if(mapa&&++novos%100===0)return aparar(c)}).catch(()=>{}));
     return y;
   }catch(err){return m||fetch(r)}
+}
+// Mapas que podem mudar (Câmara, BUPi): primeiro a rede; sem rede, ou se demorar mais de 4 segundos, a cópia guardada.
+async function fresco(e){
+  const r=e.request,c=await caches.open(MAPAS);
+  const net=fetch(r.url,{mode:'cors',credentials:'omit'}).then(async x=>{
+    if(!x.ok)return x;
+    const y=new Response(await x.blob(),{status:200,headers:{'content-type':x.headers.get('content-type')||'','x-guardado':String(Date.now())}});
+    e.waitUntil(c.put(r.url,y.clone()).then(()=>{if(++novos%100===0)return aparar(c)}).catch(()=>{}));
+    return y;
+  });
+  e.waitUntil(net.catch(()=>{}));
+  try{return await Promise.race([net,new Promise((_,j)=>setTimeout(j,4000))])}
+  catch(_){const m=await c.match(r.url);return m||net.catch(()=>fetch(r))}
 }
 async function aparar(c){const ks=await c.keys();for(const k of ks.slice(0,Math.max(0,ks.length-MAX_MAPAS)))await c.delete(k)}
