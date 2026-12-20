@@ -542,7 +542,7 @@ async function verificaT(t,hoje){const r={t,ok:true,pdm:null,bupi:[]};
   return r}
 let atzCorre=false;
 function abreAtz(){const q=$('quadro');q.innerHTML=`<div class="qtop"><h2>Verificar atualizações</h2><button id="qFecha" type="button">Fechar</button></div>
-  <p class="hint">A app volta a consultar, para cada terreno, o BUPi (limites dos artigos) e a Câmara (PDM, RAN e REN), e compara com o que está no dossier. Também apaga as cópias dos mapas guardadas neste aparelho, para que os mapas da Câmara voltem a ser descarregados. Demora menos de um minuto.</p>
+  <p class="hint">A app volta a consultar, para cada terreno, o BUPi (limites dos artigos) e a Câmara (PDM, RAN e REN), e compara com o que está no dossier. Os mapas da Câmara e do BUPi já vêm sempre do servidor quando há rede. Demora menos de um minuto.</p>
   <div id="atzP" class="art"></div><div id="atzR"></div>`;
   q.hidden=false;document.body.classList.add('q');history.pushState({q:1},'');scrollTo(0,0);$('qFecha').onclick=()=>history.back();
   verificar()}
@@ -561,8 +561,7 @@ async function verificar(){if(atzCorre)return;atzCorre=true;const P=h=>{const e=
       if(r.ok)g.ok[t.id]=g.quando}
     try{localStorage.setItem(KA,JSON.stringify(g))}catch(e){}
     aplicaAtual();
-    let mapas=false;if('caches' in window){try{mapas=await caches.delete('dossier-mapas-v1')}catch(e){}}
-    map.eachLayer(l=>{if(l.redraw)l.redraw()});
+    map.eachLayer(l=>{if(l.redraw)l.redraw()}); // as cópias guardadas dos mapas ficam: servem para usar sem rede (sw.js vai sempre primeiro ao servidor)
     const pm=res.filter(r=>r.pdm&&!r.pdm.igual),bm=res.flatMap(r=>r.bupi.map(x=>({...x,t:r.t}))),falhas=res.filter(r=>!r.ok);
     const nB=res.reduce((s,r)=>s+r.t.artigos.filter(a=>a.bupi).length,0);
     const m2=v=>Math.round(ringArea(v.anel)).toLocaleString('pt-PT')+' m²';
@@ -571,7 +570,7 @@ async function verificar(){if(atzCorre)return;atzCorre=true;const P=h=>{const e=
      ${pm.length?`<ul>${pm.map(r=>`<li><b>${esc(r.t.nome)}</b><br><span class="hint">Antes:</span> ${esc(semData(r.pdm.antes))}<br><span class="hint">Agora:</span> ${esc(semData(r.pdm.txt))}</li>`).join('')}</ul>`:''}
      <p><b>BUPi:</b> ${bm.length?`alterações em ${plT(bm.length,'artigo','artigos')}:`:`sem alterações (${nB} artigos com limite registado no BUPi).`}</p>
      ${bm.length?`<ul>${bm.map(x=>`<li><b>${esc(x.t.nome)}</b>, ${esc(x.k)}: ${x.tipo==='novo'?`passou a estar no BUPi (processo n.º ${esc(x.w.proc)}, ${m2(x.w)})`:x.tipo==='mudou'?`o limite mudou (${m2(x.v)} → ${m2(x.w)}${x.v.proc!==x.w.proc?`, processo n.º ${esc(x.w.proc)}`:''})`:'já não aparece no BUPi (fica o limite antigo no mapa)'}</li>`).join('')}</ul>`:''}
-     <p><b>Mapas:</b> ${mapas?'as cópias guardadas neste aparelho foram apagadas; os mapas voltam a ser descarregados.':'os mapas da Câmara e do BUPi vêm sempre do servidor quando há rede.'}</p>
+     <p><b>Mapas:</b> os mapas da Câmara e do BUPi vêm sempre do servidor quando há rede; as cópias guardadas neste aparelho só servem sem rede.</p>
      ${falhas.length?`<p class="hint">Não foi possível verificar ${plT(falhas.length,'terreno','terrenos')}: ${falhas.map(r=>esc(r.t.nome)).join(', ')}. Tente de novo mais tarde.</p>`:''}
      ${pm.length||bm.length?'<p class="hint">O que mudou já aparece neste aparelho (mapa, ficha, PDF e links de partilha). Para passar também aos outros aparelhos com a chave, é preciso atualizar o dossier.</p>':''}`);
     P(`<b>Verificação concluída.</b> ${pm.length+bm.length?`Há ${plT(pm.length+bm.length,'alteração','alterações')}.`:'Não há alterações.'}`);
