@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://geo.bupi.gov.pt https://*.arcgisonline.com https://*.arcgis.com https://tile.openstreetmap.org https://sig.cm-pombal.pt https://*.dgterritorio.gov.pt; connect-src 'self' https://sig.cm-pombal.pt https://geo.bupi.gov.pt https://raw.githubusercontent.com https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://geo.bupi.gov.pt https://*.arcgisonline.com https://*.arcgis.com https://tile.openstreetmap.org https://sig.cm-pombal.pt https://*.dgterritorio.gov.pt; connect-src 'self' https://geo.dgterritorio.gov.pt https://ortos.dgterritorio.gov.pt https://sig.cm-pombal.pt https://geo.bupi.gov.pt https://raw.githubusercontent.com https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dossier de Terrenos</title>
 <meta name="claude:search" content="Dossier pessoal de terrenos: mapa de satélite com o polígono de cada terreno, área, artigos matriciais, confrontações, PDM, relevo LiDAR e ficha em PDF para partilhar.">
@@ -181,7 +181,7 @@ body.gps .mleg,body.medindo .mleg{display:none!important}
 #quadro td,#quadro tfoot td,#quadro td.n{border:0;padding:1px 0;text-align:left;white-space:normal}#quadro td:empty{display:none}
 #quadro td[data-l]::before{content:attr(data-l) ": ";color:var(--mute);font-weight:400}
 #quadro td.qn{font-size:16px;margin-bottom:2px}.gpsb{font-size:12.5px;padding:6px 8px}
-.lbl{font-size:10.5px;max-width:96px;padding:2px 5px}.nm{font-size:12px}
+.lbl{font-size:10.5px;max-width:96px;padding:2px 5px}.nm{font-size:12px;max-width:none}
 .leaflet-control-layers-expanded{max-height:50vh;overflow:auto;font-size:13px}
 }
 </style>
