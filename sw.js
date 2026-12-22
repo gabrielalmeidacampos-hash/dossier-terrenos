@@ -2,7 +2,7 @@
 // e as imagens de mapa já vistas (ortofotos da DGT e da Câmara, PDM, BUPi) ficam guardadas para usar no campo.
 // Os mapas da Câmara e do BUPi vêm sempre do servidor quando há rede (podem mudar); a cópia só serve sem rede.
 // As fotografias dos terrenos (cifradas, no repositório dossier-fotos) ficam guardadas depois de vistas, para usar sem rede.
-const APP='dossier-app-v1',MAPAS='dossier-mapas-v1',FONTES='dossier-fontes-v1',FOTOS='dossier-fotos-v1';
+const APP='dossier-app-v1',MAPAS='dossier-mapas-v1',FONTES='dossier-fontes-v1',FOTOS='dossier-fotos-v1',CAMPO='dossier-campo-v1'; // CAMPO: mapas guardados com o botão "Mapas sem rede" (não entram no limite)
 const BASE=['./','index.html','app.js','dados.enc','manifest.webmanifest','icons/icon-192.png','lib/leaflet/leaflet.js','lib/leaflet/leaflet.css','lib/leaflet/images/layers.png','lib/leaflet/images/layers-2x.png'];
 const MAPA_HOSTS=['geo.dgterritorio.gov.pt','ortos.dgterritorio.gov.pt','cartografia.dgterritorio.gov.pt','sig.cm-pombal.pt','geo.bupi.gov.pt'];
 const FRESCOS=['sig.cm-pombal.pt','geo.bupi.gov.pt'];
@@ -10,7 +10,7 @@ const FONTE_HOSTS=['fonts.googleapis.com','fonts.gstatic.com'];
 const MAX_MAPAS=2500,VALIDADE=90*864e5; // até 2500 imagens de mapa (~50 MB); renovadas ao fim de 90 dias quando há rede
 
 self.addEventListener('install',e=>e.waitUntil(caches.open(APP).then(c=>c.addAll(BASE.map(u=>new Request(u,{cache:'no-cache'})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('dossier-')&&![APP,MAPAS,FONTES,FOTOS].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('dossier-')&&![APP,MAPAS,FONTES,FOTOS,CAMPO].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
@@ -39,7 +39,7 @@ async function rede(e){
 // Imagens de mapa e letras: primeiro a cópia guardada; se não houver, vai à rede e guarda.
 let novos=0;
 async function guardado(e,nome,mapa){
-  const r=e.request,c=await caches.open(nome),m=await c.match(r.url);
+  const r=e.request,c=await caches.open(nome),m=await c.match(r.url)||(mapa?await(await caches.open(CAMPO)).match(r.url):undefined);
   if(m&&!(mapa&&Date.now()-(+m.headers.get('x-guardado')||0)>VALIDADE))return m;
   try{
     const x=await fetch(r.url,{mode:'cors',credentials:'omit'});

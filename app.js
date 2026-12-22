@@ -54,6 +54,7 @@ async function provaChave(k){let e=await baixar();envP=null;if(e.erro){e=await b
 const msgRede=()=>navigator.onLine===false?'Sem ligação à internet: não foi possível descarregar os terrenos. Tente de novo quando tiver rede.':'Não foi possível descarregar os terrenos agora. Tente de novo daqui a pouco.';
 function usaD(x){const d=x.d;db={terrenos:Array.isArray(d.terrenos)?d.terrenos:[]};fotosK=(d.fotos&&Array.isArray(d.fotos.chaves)?d.fotos.chaves:[]).filter(c=>c&&/^[\w-]{1,20}$/.test(c.id)&&/^[A-Za-z0-9_-]{43}$/.test(c.k));
   msg='Ainda não há terrenos.';if(!db.terrenos.some(t=>t.id===selId))selId=db.terrenos[0]?.id||null;aplicaAtual();
+  if(x.copia)aviso25=true; // sem rede, o aviso sobre a imagem de 2025 não faz sentido
   if(x.copia||navigator.onLine===false)toast('Sem rede: está a ver a última versão guardada neste dispositivo.',6000)}
 async function carregar(){ // volta a descarregar o dossier (verificar atualizações, ou quando volta a rede)
   if(!chaveMem)return false;const x=await provaChave(chaveMem);
@@ -82,7 +83,7 @@ const textoT=t=>t._q||(t._q=sem([t.nome,t.freguesia,t.concelho,t.notas,t.pdm,...
 const OPC=[['mapa','Mapa de pormenor (satélite)'],['medidas','Vértices e medidas no mapa'],['loc','Mapa de localização'],['bupi','Limite BUPi'],['pdm','Enquadramento no PDM'],['acesso','Acessos'],['relevo','Relevo'],['vegetacao','Árvores / vegetação'],['fogo','Risco de incêndio'],['venda','Preço / estado de venda'],['artigos','Artigos matriciais'],['vpt','Valor patrimonial (VPT)'],['viz','Nomes dos vizinhos'],['vert','Tabelas de vértices e lados'],['chegar','Coordenadas / como chegar'],['fotos','Fotografias'],['notas','Notas']];
 const ESSENC=['mapa','medidas','loc','pdm','acesso','artigos','fotos'];
 const KO='dossierTerrenos.pdfOff';
-const offG=()=>{try{const v=JSON.parse(localStorage.getItem(KO));if(Array.isArray(v))return v}catch(e){}return ['notas']};
+const offG=()=>{try{const v=JSON.parse(localStorage.getItem(KO));if(Array.isArray(v))return [...new Set([...v,'notas'])]}catch(e){}return ['notas']}; // as notas nunca ficam marcadas de um terreno para o outro
 const temOpc=(t,k)=>({mapa:t.polys.length||t.ponto,medidas:t.polys.length,loc:t.polys.length||t.ponto,bupi:t.artigos.some(a=>a.bupi),pdm:t.pdm,acesso:t.acesso,relevo:t.relevo,vegetacao:t.vegetacao,fogo:t.fogo,venda:t.venda&&t.venda.estado,artigos:t.artigos.length,vpt:t.artigos.some(a=>a.vpt),viz:t.artigos.some(a=>DIRS.some(([d])=>a[d])),vert:t.polys.length,chegar:t.polys.length,fotos:fotosDe(t).length,notas:t.notas})[k];
 
 const map=L.map('map',{zoomControl:true}).setView([39.6,-8.1],7);
@@ -101,7 +102,24 @@ const ortoGrupo=()=>{const e=L.tileLayer(ESRI_SAT,{maxZoom:21,maxNativeZoom:19,a
 const orto=ortoGrupo().g;
 // Ortofotomapas nacionais da DGT (WMS)
 const dgt=(url,layer,attr,o={})=>L.tileLayer.wms(url,{layers:layer,format:'image/jpeg',version:'1.3.0',maxZoom:21,maxNativeZoom:o.nz||19,attribution:attr+' © DGT'});
-const D25=()=>dgt('https://geo.dgterritorio.gov.pt/wms/ortos2025/service','Ortos2025-RGB','Ortofotomapa 2025');
+// O servidor da ortofoto de 2025 falha às vezes. Cada quadrado que não chega (erro ou demora) vem da imagem de 2023 da DGT e,
+// se essa também falhar, da Esri. Depois de falhas seguidas espera-se menos tempo pelo de 2025; não se deixa de o pedir,
+// porque pode estar guardado neste aparelho.
+const U25='https://geo.dgterritorio.gov.pt/wms/ortos2025/service',L25='Ortos2025-RGB',U23='https://ortos.dgterritorio.gov.pt/wms/ortosat2023',L23='ortoSat2023-CorVerdadeira';
+const url23=u=>u.replace(U25,U23).replace(L25,L23);
+let falhas25=0,aviso25=false;
+const Orto25=L.TileLayer.WMS.extend({createTile(c,done){
+  const im=document.createElement('img');im.alt='';const u=this.getTileUrl(c),us=[u,url23(u),L.Util.template(ESRI_SAT,c)];let i=0,to=0;
+  const vai=()=>{clearTimeout(to);if(i<us.length-1)to=setTimeout(falha,i?8000:falhas25>=3?1500:8000);im.src=us[i]};
+  const falha=()=>{clearTimeout(to);if(!i)falhas25++;if(++i<us.length)vai();else{im.onload=im.onerror=null;done(new Error('imagem'),im)}};
+  im.onerror=falha;im.onload=()=>{clearTimeout(to);im.onload=im.onerror=null;if(!i)falhas25=0;else this._reserva(i);done(null,im)};
+  im._para=()=>{clearTimeout(to);im.onload=im.onerror=null}; // o mapa já não precisa deste quadrado
+  vai();return im},
+  _reserva(i){const m=this._map,k=i===1?'OrtoSat 2023 © DGT':'Imagem © Esri, Maxar, Earthstar';this._res=this._res||new Set();
+    if(m&&m.attributionControl&&!this._res.has(k)){this._res.add(k);m.attributionControl.addAttribution(k)}
+    if(!aviso25&&m===map&&(ver||aberta)&&navigator.onLine!==false){aviso25=true;toast('A imagem aérea de 2025 não está a responder: nas zonas em falta vê-se outra imagem.',6000)}},
+  onRemove(m){if(this._res&&m.attributionControl)this._res.forEach(k=>m.attributionControl.removeAttribution(k));this._res=null;L.TileLayer.WMS.prototype.onRemove.call(this,m)}});
+const D25=()=>{const l=new Orto25(U25,{layers:L25,format:'image/jpeg',version:'1.3.0',maxZoom:21,maxNativeZoom:19,attribution:'Ortofotomapa 2025 © DGT'});l.on('tileunload',e=>e.tile._para&&e.tile._para());return l};
 const dgt25=D25().addTo(map);
 // Imagens de outros anos: ortofotos da Câmara e arquivo histórico da Esri (Wayback)
 const CMB='https://sig.cm-pombal.pt/arcgis/rest/services/Cartografia/';
@@ -184,7 +202,7 @@ function draw(fit){legenda();if(fit)gpsSeg=false;
 function render(){
   const s=document.getElementById('side');
   const tot=db.terrenos.reduce((a,t)=>a+area(t.polys),0);
-  const nArt=db.terrenos.reduce((a,t)=>a+t.artigos.length,0);
+  const nArt=totaisA().n;
   const lista=db.terrenos.filter(t=>(!q||textoT(t).includes(sem(q)))&&(!fc||(fc==='venda'?t.venda&&/venda/i.test(t.venda.estado||''):cat(t)===fc)));
   const t=cur();
   if(vista==='t'&&t){
@@ -195,15 +213,16 @@ function render(){
   }
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
-  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">Quadro-resumo e Excel</button><button id="bAtz" type="button">Verificar atualizações</button>${chaveMem?'<button id="bSeg" type="button">Segurança</button>':''}</div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
+  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">Quadro-resumo e Excel</button><button id="bAtz" type="button">Verificar atualizações</button><button id="bCampo" type="button">Mapas sem rede</button>${chaveMem?'<button id="bSeg" type="button">Segurança</button>':''}</div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
   <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">Onde estou</button></div>
-  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}</div>
+  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(db.terrenos.length?(q?`Nenhum terreno corresponde a "${q}"${fc?' neste filtro':''}.`:'Nenhum terreno neste filtro.'):msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}</div>
 `;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
   if($('bQuadro'))$('bQuadro').onclick=abreQ;
   if($('bAtz'))$('bAtz').onclick=abreAtz;
+  if($('bCampo'))$('bCampo').onclick=abreCampo;
   if($('bSeg'))$('bSeg').onclick=abreSeg;
   if($('bDeNovo'))$('bDeNovo').onclick=e=>{e.target.disabled=true;e.target.textContent='A descarregar…';deNovo()};
   s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
@@ -240,7 +259,7 @@ function ficha(t){
   ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}
   <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.${fotosDe(t).length?' As fotografias vão cifradas: o link leva só as chaves das fotos deste terreno.':''}${fFila.some(x=>x.op==='add'&&x.rec.t===t.id)?' As fotos ainda por enviar não vão no link.':''}</p>
-   <p style="margin:8px 0 2px;font-weight:600">O que incluir</p><p class="hint" style="margin:0 0 4px">Vale para o PDF e para o link (no link o mapa aparece sempre). O valor indicativo nunca vai.</p>
+   <p style="margin:8px 0 2px;font-weight:600">O que incluir</p><p class="hint" style="margin:0 0 4px">Vale para o PDF e para o link (no link o mapa aparece sempre). O valor indicativo nunca vai.${t.notas?' As notas só vão se as marcar aqui, terreno a terreno.':''}</p>
    <div class="opc">${OPC.filter(([k])=>temOpc(t,k)||k==='fotos'&&fotosK.length).map(([k,n])=>`<label${temOpc(t,k)?'':' hidden'}><input type="checkbox" data-o="${k}" ${offG().includes(k)?'':'checked'}> ${n}</label>`).join('')}</div>
    <div class="row" style="margin:2px 0 0"><button id="shTodos" type="button">Marcar tudo</button><button id="shMin" type="button">Só o essencial</button></div>
    <input id="shLink" readonly style="margin-top:8px;font-size:13px" aria-label="Link de partilha">
@@ -270,7 +289,7 @@ function bindFicha(t){
     const u=location.href.split('#')[0]+'#v='+b64e(o);$('shLink').value=u;$('shWa').href='https://wa.me/?text='+encodeURIComponent(`Terreno ${t.nome}: ${u}`)};
   $('bShare').onclick=()=>{$('cShare').hidden=!$('cShare').hidden;link()};
   cx.forEach(c=>c.onchange=link);
-  $('shTodos').onclick=()=>{cx.forEach(c=>c.checked=true);link()};
+  $('shTodos').onclick=()=>{cx.forEach(c=>{if(c.dataset.o!=='notas')c.checked=true});link()};
   $('shMin').onclick=()=>{cx.forEach(c=>c.checked=ESSENC.includes(c.dataset.o));link()};
   $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiado.')}catch(e){$('shLink').select();toast('Selecione o link e copie.')}};
 }
@@ -400,15 +419,20 @@ gpsB.onAdd=()=>{const d=L.DomUtil.create('div','leaflet-bar gpsbt');d.innerHTML=
 gpsB.addTo(map);
 map.on('dragstart',()=>{gpsSeg=false}); // quem arrasta o mapa deixa de o ver seguir a posição
 const gpsTx=(a,b)=>{const d=gpsC.getContainer();if(!d)return;if(a!=null)d.querySelector('.gtx').innerHTML=a;if(b!=null)d.querySelector('.gac').textContent=b};
+// com o GPS ligado, o ecrã não se apaga sozinho
+let ecraL=null,ecraP=false;
+async function ecraOn(){if(ecraL||ecraP||!navigator.wakeLock||document.hidden)return;ecraP=true;
+  try{const l=await navigator.wakeLock.request('screen');if(gpsW===null)l.release().catch(()=>{});else{ecraL=l;l.addEventListener('release',()=>{if(ecraL===l)ecraL=null})}}catch(e){}finally{ecraP=false}}
+function ecraOff(){const l=ecraL;ecraL=null;if(l)l.release().catch(()=>{})}
 function gpsLiga(){
   if(!navigator.geolocation||!window.isSecureContext){toast('Este navegador não dá acesso à localização.');return}
   gpsSeg=true;
   if(gpsW!==null){if(gpsP)map.setView(gpsP.p,Math.max(map.getZoom(),17));return}
   gpsPrim=true;document.body.classList.add('gps');gpsB.getContainer().classList.add('on');gpsC.addTo(map);
   gpsTx('A procurar a sua posição…','A localização é usada só neste dispositivo e não é enviada para lado nenhum.');
-  gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO);
+  gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO);ecraOn();
 }
-function gpsDesliga(){if(typeof gpsW==='number')navigator.geolocation.clearWatch(gpsW);gpsW=gpsP=gpsAlvo=gpsDot=gpsAcc=gpsLin=null;gpsL.clearLayers();gpsC.remove();document.body.classList.remove('gps');gpsB.getContainer().classList.remove('on')}
+function gpsDesliga(){if(typeof gpsW==='number')navigator.geolocation.clearWatch(gpsW);gpsW=gpsP=gpsAlvo=gpsDot=gpsAcc=gpsLin=null;ecraOff();gpsL.clearLayers();gpsC.remove();document.body.classList.remove('gps');gpsB.getContainer().classList.remove('on')}
 function gpsOk(pos){const c=pos.coords;gpsP={p:[c.latitude,c.longitude],acc:c.accuracy||0};
   if(!gpsDot){gpsAcc=L.circle(gpsP.p,{pane:'gps',radius:gpsP.acc,color:'#4da3ff',weight:1,fillColor:'#4da3ff',fillOpacity:.15,interactive:false}).addTo(gpsL);gpsDot=L.circleMarker(gpsP.p,{pane:'gps',radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(gpsL)}
   else{gpsAcc.setLatLng(gpsP.p).setRadius(gpsP.acc);gpsDot.setLatLng(gpsP.p)}
@@ -446,7 +470,7 @@ function gpsInfo(){
   if(ir&&dist(p,ir)<5000){if(gpsLin)gpsLin.setLatLngs([p,ir]);else gpsLin=L.polyline([p,ir],{pane:'gps',color:'#4da3ff',weight:2.5,dashArray:'5 7',interactive:false}).addTo(gpsL)}
   else if(gpsLin){gpsL.removeLayer(gpsLin);gpsLin=null}
 }
-document.addEventListener('visibilitychange',()=>{if(gpsW===null)return;if(document.hidden){if(typeof gpsW==='number'){navigator.geolocation.clearWatch(gpsW);gpsW='pausa'}}else if(gpsW==='pausa')gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO)});
+document.addEventListener('visibilitychange',()=>{if(gpsW===null)return;if(document.hidden){if(typeof gpsW==='number'){navigator.geolocation.clearWatch(gpsW);gpsW='pausa'}}else{if(gpsW==='pausa')gpsW=navigator.geolocation.watchPosition(gpsOk,gpsErro,GPSO);ecraOn()}}); // o Android larga o ecrã quando se sai da app
 // ---- régua: medir distâncias e áreas no mapa ----
 let rg=null;
 const rgC=L.control({position:'bottomleft'});
@@ -895,6 +919,50 @@ function abreGh(){const q=$('quadro'),lig=!!ghT();
     let m;try{m=await ghLigar(tk)}catch(e){m='Sem ligação ao GitHub. Confirme que tem rede e tente de novo.'}
     b.disabled=false;if(m){R.textContent=m;return}
     fErro='';history.back();toast('Ligado ao GitHub: as fotos vão para o dossier.',5000);fRefaz();fotosEnviar()}}
+// ---- mapas sem rede: guardar a imagem aérea à volta de todos os terrenos (o sw.js usa-a quando não há rede) ----
+// Fica numa cache própria, que o limite das imagens já vistas não apaga.
+const CAMPO='dossier-campo-v1',KM='dossierTerrenos.campo',CAMPO_DIAS=90*864e5;
+let cpo=null; // a guardar agora: {n,tot,falhas,para}
+function campoURLs(){const S=new Map(),lay=dgt25,m0=lay._map;lay._map=map; // os mesmos endereços que o mapa pede, mesmo que esteja outra imagem à vista
+  try{for(const t of db.terrenos){const P=t.polys.length?t.polys.flat():t.ponto?[t.ponto]:[];if(!P.length)continue;
+    const b=L.latLngBounds(P);
+    for(let z=12;z<=19;z++){const m=z>18?120:210; // margem em píxeis: o ecrã de um telemóvel com o terreno ao centro
+      const a=map.project(b.getNorthWest(),z).subtract([m,m]).divideBy(256).floor(),c=map.project(b.getSouthEast(),z).add([m,m]).divideBy(256).floor();
+      for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++){const k=z+'/'+x+'/'+y;if(!S.has(k)){const p=L.point(x,y);p.z=z;S.set(k,lay.getTileUrl(p))}}}}}
+  finally{lay._map=m0}
+  return [...S.values()]}
+const campoG=()=>{try{return JSON.parse(localStorage.getItem(KM))||null}catch(e){return null}};
+function campoEst(){const e=$('cpE');if(!e)return;const g=campoG();
+  e.innerHTML=cpo?`<b>A guardar: ${cpo.n} de ${cpo.tot} imagens…</b><br><span class="hint">Pode fechar esta janela, mas deixe a app aberta.</span>`:
+    g?`<b>${g.falhas?`Guardadas ${g.tot-g.falhas} de ${g.tot} imagens`:'Mapas guardados neste aparelho'}</b> (${dataPT(g.quando)}).${g.falhas?' Toque em Guardar para tentar as que faltam.':''}`:'Ainda não guardou os mapas neste aparelho.';
+  const b=$('cpB');b.textContent=cpo?'Parar':g&&!g.falhas?'Atualizar os mapas':'Guardar os mapas';b.onclick=()=>{if(cpo)cpo.para=true;else campoGuarda()}}
+function abreCampo(){const q=$('quadro');q.innerHTML=`<div class="qtop"><h2>Mapas sem rede</h2><button id="qFecha" type="button">Fechar</button></div>
+  <p>Guarda neste aparelho a imagem aérea à volta de todos os terrenos, para os ver no campo mesmo sem rede. Ocupa cerca de 15 MB: de preferência, use Wi-Fi.</p>
+  <p class="hint">Só guarda a imagem aérea. As camadas do PDM e do BUPi e as imagens de outros anos só ficam sem rede nas zonas que já viu.</p>
+  <div class="art" id="cpE" role="status"></div><div class="row"><button class="pri" type="button" id="cpB"></button></div>`;abreOv(q);campoEst()}
+async function campoGuarda(){if(cpo)return;
+  if(!('caches' in window)){toast('Este navegador não consegue guardar os mapas.');return}
+  if(navigator.onLine===false){toast('Sem rede: ligue-se à internet para guardar os mapas.');return}
+  const eu=cpo={n:0,tot:0,falhas:0,para:false};let seg=0,ecra=null; // seg: falhas seguidas do servidor de 2025
+  try{
+    const us=campoURLs();eu.tot=us.length;campoEst();
+    try{ecra=navigator.wakeLock&&await navigator.wakeLock.request('screen')}catch(e){}
+    try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+    const c=await caches.open(CAMPO);
+    const nova=async u=>{const m=await c.match(u);return !!m&&Date.now()-(+m.headers.get('x-guardado')||0)<CAMPO_DIAS};
+    const traz=async u=>{const x=await fetchT(u,12000),b=await x.blob();if(!/^image\//.test(b.type))throw new Error('imagem');
+      await c.put(u,new Response(b,{status:200,headers:{'content-type':b.type,'x-guardado':String(Date.now())}}))};
+    await pool(us.map(u=>async()=>{if(eu.para)return;
+      try{if(!await nova(u)){let ok=false;
+        if(seg<4)try{await traz(u);seg=0;ok=true}catch(e){if(e&&e.name==='QuotaExceededError')throw e;seg++}
+        if(!ok&&!await nova(url23(u)))await traz(url23(u))}} // a de 2025 não veio: guarda a de 2023, que o mapa usa em vez dela
+      catch(e){eu.falhas++;if(e&&e.name==='QuotaExceededError')eu.para=eu.cheio=true}
+      eu.n++;if(eu.n%10===0)campoEst()}),4);
+    const falta=eu.falhas+(eu.tot-eu.n);
+    try{localStorage.setItem(KM,JSON.stringify({quando:new Date().toISOString(),tot:eu.tot,falhas:falta}))}catch(e){}
+    toast(eu.cheio?'Este aparelho não tem espaço para guardar todos os mapas.':eu.para?'Parou de guardar os mapas.':falta?`Faltaram ${falta} imagens. Tente de novo mais tarde.`:'Mapas guardados: já os pode ver sem rede.',6000)}
+  catch(e){toast('Não foi possível guardar os mapas neste aparelho.',6000)}
+  finally{cpo=null;try{if(ecra)await ecra.release()}catch(e){}campoEst()}}
 // ---- exportação ----
 function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
@@ -903,18 +971,28 @@ $('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',
 // ---- quadro-resumo de todos os terrenos e Excel (só para o dono) ----
 const vptN=v=>parseFloat(String(v||'').replace(/\./g,'').replace(',','.'))||0;
 const avalR=s=>{const m=String(s||'').match(/([\d.]+)\s*a\s*([\d.]+)\s*€/);return m?[+m[1].replace(/\./g,''),+m[2].replace(/\./g,'')]:null};
+// totais: um artigo que está em mais do que um terreno conta uma só vez; rep é o que as linhas repetem a mais
+const quotaN=p=>{const m=/^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(p||'');return m&&+m[2]?m[1]/m[2]:p?null:1};
+const chaveA=(t,a)=>[a.tipo,a.numero,a.freguesia||t.freguesia].map(sem).join('|');
+function totaisA(){const m=new Map(),o={n:0,ar:0,vpt:0,arQ:0,vptQ:0,rep:{ar:0,vpt:0,arQ:0,vptQ:0},nomes:[]};
+  for(const t of db.terrenos)for(const a of t.artigos){const k=chaveA(t,a),q=quotaN(a.parte)??1,v={ar:num(a.area),vpt:vptN(a.vpt)};v.arQ=v.ar*q;v.vptQ=v.vpt*q;
+    if(m.has(k)){for(const x in v)o.rep[x]+=v[x];const n=`${(a.tipo||'?')[0]}-${a.numero}`;if(!o.nomes.includes(n))o.nomes.push(n)}else{m.set(k,1);o.n++;for(const x in v)o[x]+=v[x]}}
+  return o}
+const notaRep=T=>T.nomes.length?`${T.nomes.length>1?'Os artigos':'O artigo'} ${T.nomes.join(', ')} ${T.nomes.length>1?'estão':'está'} em mais do que um terreno e ${T.nomes.length>1?'contam':'conta'} uma só vez nos totais.`:'';
 const linhasQ=()=>db.terrenos.map(t=>{const c=centro(t);return {id:t.id,nome:t.nome||'',tipo:CATS[cat(t)][0].split(' /')[0],freg:[...new Set([t.freguesia,t.concelho].filter(Boolean))].join(', '),
   art:t.artigos.map(a=>`${(a.tipo||'?')[0]}-${a.numero}${a.parte&&a.parte!=='1/1'?` (quota ${a.parte})`:''}`).join(' + '),ad:area(t.polys),ar:areaReg(t),vpt:Math.round(t.artigos.reduce((s,a)=>s+vptN(a.vpt),0)*100)/100,
+  arQ:t.artigos.reduce((s,a)=>s+num(a.area)*(quotaN(a.parte)??1),0),vptQ:t.artigos.reduce((s,a)=>s+vptN(a.vpt)*(quotaN(a.parte)??1),0),
   pdm:t.pdm||'',aval:String(t.avaliacao||'').split(' (')[0],av:avalR(t.avaliacao),venda:vendaTxt(t),lat:c?+c[0].toFixed(6):null,lon:c?+c[1].toFixed(6):null}});
 const milQ=v=>String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); // 483.000, como nos valores guardados
 const m2Q=v=>v?Math.round(v).toLocaleString('pt-PT')+' m²':'—',eurQ=v=>v?v.toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €':'—';
-function quadro(){const Q=linhasQ(),S=k=>Q.reduce((s,x)=>s+(x[k]||0),0),avs=Q.filter(x=>x.av),temA=Q.some(x=>x.aval),temV=Q.some(x=>x.venda);
+function quadro(){const Q=linhasQ(),T=totaisA(),S=k=>Q.reduce((s,x)=>s+(x[k]||0),0),avs=Q.filter(x=>x.av),temA=Q.some(x=>x.aval),temV=Q.some(x=>x.venda);
   return `<div class="qtop"><h2>Quadro-resumo</h2><button id="qXls" class="pri" type="button">Descarregar Excel</button><button id="qFecha" type="button">Fechar</button></div>
   <p class="hint">${Q.length} terrenos. Toque num terreno para abrir a ficha.${temA?' O valor indicativo só aparece aqui e no Excel; nunca vai na partilha nem no PDF.':''}</p>
+  <p><b>Contando só a sua quota em cada artigo:</b> ${m2Q(T.arQ)} de área nas cadernetas e ${eurQ(Math.round(T.vptQ*100)/100)} de VPT.</p>
   <div class="qw"><table><thead><tr><th>Terreno</th><th>Tipo</th><th>Artigos</th><th class="n">Área desenhada</th><th class="n">Área dos artigos</th><th class="n">VPT</th><th>PDM</th>${temA?'<th>Valor indicativo</th>':''}${temV?'<th>Venda</th>':''}</tr></thead><tbody>
   ${Q.map(x=>`<tr class="tr" data-id="${esc(x.id)}"><td class="qn">${esc(x.nome)}</td><td data-l="Tipo">${esc(x.tipo)}</td><td data-l="Artigos">${esc(x.art)}</td><td class="n" data-l="Área desenhada">${m2Q(x.ad)}</td><td class="n" data-l="Área dos artigos">${m2Q(x.ar)}</td><td class="n" data-l="VPT">${eurQ(x.vpt)}</td><td data-l="PDM">${esc(x.pdm.split(/[;.]/)[0])||'—'}</td>${temA?`<td data-l="Valor indicativo">${esc(x.aval)||'—'}</td>`:''}${temV?`<td data-l="Venda">${esc(x.venda)||'—'}</td>`:''}</tr>`).join('')}</tbody>
-  <tfoot><tr><td class="qn">Total dos ${Q.length} terrenos</td><td></td><td></td><td class="n" data-l="Área desenhada">${m2Q(S('ad'))}</td><td class="n" data-l="Área dos artigos">${m2Q(S('ar'))}</td><td class="n" data-l="VPT">${eurQ(S('vpt'))}</td><td></td>${temA?`<td data-l="Valor indicativo">${avs.length?`${milQ(avs.reduce((s,x)=>s+x.av[0],0))} a ${milQ(avs.reduce((s,x)=>s+x.av[1],0))} €`:''}</td>`:''}${temV?'<td></td>':''}</tr></tfoot></table></div>
-  <p class="hint">Área dos artigos: soma das áreas das cadernetas (artigos inteiros, mesmo quando a quota é só uma parte). VPT: soma dos valores patrimoniais dos artigos.</p>`}
+  <tfoot><tr><td class="qn">Total dos ${Q.length} terrenos</td><td></td><td></td><td class="n" data-l="Área desenhada">${m2Q(S('ad'))}</td><td class="n" data-l="Área dos artigos">${m2Q(T.ar)}</td><td class="n" data-l="VPT">${eurQ(T.vpt)}</td><td></td>${temA?`<td data-l="Valor indicativo">${avs.length?`${milQ(avs.reduce((s,x)=>s+x.av[0],0))} a ${milQ(avs.reduce((s,x)=>s+x.av[1],0))} €`:''}</td>`:''}${temV?'<td></td>':''}</tr></tfoot></table></div>
+  <p class="hint">Área dos artigos: soma das áreas das cadernetas (artigos inteiros, mesmo quando a quota é só uma parte). VPT: soma dos valores patrimoniais dos artigos inteiros. ${esc(notaRep(T))}</p>`}
 function abreQ(){const q=$('quadro');q.innerHTML=quadro();q.hidden=false;document.body.classList.add('q');history.pushState({q:1},'');scrollTo(0,0);
   $('qFecha').onclick=()=>history.back();$('qXls').onclick=xlsx;
   q.querySelectorAll('tr.tr').forEach(r=>r.onclick=()=>{fechaQ();selId=r.dataset.id;vista='t';history.replaceState({t:1},'');aplicar()})}
@@ -931,12 +1009,14 @@ function zip(fs){const en=new TextEncoder(),out=[],cd=[];let off=0;
   const len=cd.reduce((s,x)=>s+x.length,0),z=new DataView(new ArrayBuffer(22));
   z.setUint32(0,0x06054b50,true);z.setUint16(8,fs.length,true);z.setUint16(10,fs.length,true);z.setUint32(12,len,true);z.setUint32(16,off,true);
   return new Blob([...out,...cd,new Uint8Array(z.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-function xlsx(){const Q=linhasQ(),X=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const H=['Terreno','Tipo','Freguesia','Artigos','Área desenhada (m²)','Área dos artigos (m²)','VPT (€)','PDM','Valor indicativo','Venda','Latitude','Longitude'],W=[26,10,18,34,13,13,12,70,20,22,11,11],ST=[0,0,0,0,2,2,3,0,0,0,0,0];
+function xlsx(){const Q=linhasQ(),T=totaisA(),X=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const H=['Terreno','Tipo','Freguesia','Artigos','Área desenhada (m²)','Área dos artigos (m²)','VPT (€)','Área, só a sua quota (m²)','VPT, só a sua quota (€)','PDM','Valor indicativo','Venda','Latitude','Longitude'],W=[26,10,18,34,13,13,12,15,15,70,20,22,11,11],ST=[0,0,0,0,2,2,3,2,3,0,0,0,0,0];
   const cel=(v,r,i,s)=>v==null||v===''?'':`<c r="${String.fromCharCode(65+i)}${r}"${s?` s="${s}"`:''}${typeof v==='number'?`><v>${v}</v>`:` t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is>`}</c>`;
-  const rows=[`<row r="1">${H.map((h,i)=>cel(h,1,i,1)).join('')}</row>`,...Q.map((l,j)=>`<row r="${j+2}">${[l.nome,l.tipo,l.freg,l.art,Math.round(l.ad)||null,l.ar||null,l.vpt||null,l.pdm,l.aval,l.venda,l.lat,l.lon].map((v,i)=>cel(v,j+2,i,ST[i])).join('')}</row>`)];
-  const n=Q.length+1,t=n+1,sm=k=>Q.reduce((s,x)=>s+(x[k]||0),0);
-  rows.push(`<row r="${t}">${cel('Total',t,0,1)}<c r="E${t}" s="4"><f>SUM(E2:E${n})</f><v>${Math.round(sm('ad'))}</v></c><c r="F${t}" s="4"><f>SUM(F2:F${n})</f><v>${sm('ar')}</v></c><c r="G${t}" s="5"><f>SUM(G2:G${n})</f><v>${Math.round(sm('vpt')*100)/100}</v></c></row>`);
+  const rows=[`<row r="1">${H.map((h,i)=>cel(h,1,i,1)).join('')}</row>`,...Q.map((l,j)=>`<row r="${j+2}">${[l.nome,l.tipo,l.freg,l.art,Math.round(l.ad)||null,l.ar||null,l.vpt||null,Math.round(l.arQ*100)/100||null,Math.round(l.vptQ*100)/100||null,l.pdm,l.aval,l.venda,l.lat,l.lon].map((v,i)=>cel(v,j+2,i,ST[i])).join('')}</row>`)];
+  const n=Q.length+1,t=n+1;
+  const r2=x=>Math.round(x*100)/100,som=(c,k,st)=>{const d=r2(T.rep[k]);return `<c r="${c}${t}" s="${st}"><f>SUM(${c}2:${c}${n})${d?'-'+d:''}</f><v>${r2(T[k])}</v></c>`}; // sem os artigos repetidos
+  rows.push(`<row r="${t}">${cel('Total',t,0,1)}<c r="E${t}" s="4"><f>SUM(E2:E${n})</f><v>${Q.reduce((s,x)=>s+Math.round(x.ad),0)}</v></c>${som('F','ar',4)}${som('G','vpt',5)}${som('H','arQ',4)}${som('I','vptQ',5)}</row>`);
+  if(T.nomes.length)rows.push(`<row r="${t+2}">${cel(notaRep(T),t+2,0,0)}</row>`);
   const NS='http://schemas.openxmlformats.org/',X0='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const b=zip([
    ['[Content_Types].xml',`${X0}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
