@@ -174,7 +174,7 @@ const fmtA=m=>(m=Number(m)||0)>=10000?`${(m/10000).toLocaleString('pt-PT',{maxim
 const num=v=>parseFloat(String(v||'').replace(/\s/g,'').replace(',','.'))||0;
 const areaReg=t=>t.artigos.reduce((s,a)=>s+num(a.area),0);
 function vizinhos(t){
-  const o={};for(const[k]of DIRS)o[k]=[...new Set(t.artigos.map(a=>(a[k]||'').trim()).filter(Boolean))];return o;
+  const o={};for(const[k]of DIRS)o[k]=[...new Set(t.artigos.map(a=>(a[k]||'').trim()).filter(x=>x&&!/^o próprio$/i.test(x)))];return o; // "O próprio": confina com outro artigo do mesmo dono, não é vizinho
 }
 
 const legC=L.control({position:'bottomleft'});legC.onAdd=()=>{const d=L.DomUtil.create('div','mleg');L.DomEvent.disableClickPropagation(d);return d};legC.addTo(map);
