@@ -13,14 +13,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--panel:light-dark(#f6f7f4,#161e1b);--ink:light-dark(#16201c,#e8efe9);--mute:light-dark(#5b6762,#9aa8a1);--line:light-dark(#dfe3dc,#2a3530);--brand:#00463c;--lime:#e6f5c8;--accent:#ff6f59}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--panel:light-dark(#f6f7f4,#161e1b);--ink:light-dark(#16201c,#e8efe9);--mute:light-dark(#5b6762,#9aa8a1);--line:light-dark(#dfe3dc,#2a3530);--brand:#00463c;--lime:#e6f5c8;--accent:#ff6f59;--pri:#c8432c;--card:light-dark(#fff,#1c2622);--tit:light-dark(#00463c,#e6f5c8);
+--c-florestal:light-dark(#2f8a3c,#7bc96f);--c-agricola:light-dark(#b98200,#f4d35e);--c-urbano:light-dark(#8a3fd1,#c77dff);--somb:0 1px 2px light-dark(#10201a14,#0006);
+--curvas:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400' viewBox='0 0 600 400'%3E%3Cpath d='M463 60L463 63L462 66L460 68L457 71L454 72L451 74L447 75L444 76L440 76L437 76L433 76L430 75L427 75L424 75L421 74L418 74L414 74L411 73L408 71L406 69L405 67L405 65L404 62L404 60L403 58L402 55L402 52L403 50L405 47L408 45L411 44L415 43L419 42L423 42L426 42L430 43L433 44L436 45L438 46L440 48L442 49L444 50L447 51L450 52L454 53L457 55L461 57ZM498 63L498 69L495 75L490 81L484 85L477 89L470 93L463 95L455 97L447 98L440 97L433 97L426 96L420 95L413 95L406 95L399 94L391 93L385 91L379 87L376 82L373 78L372 73L370 68L368 63L366 58L365 52L365 46L367 40L371 35L378 31L386 28L394 26L402 25L411 24L418 25L426 26L433 28L439 31L444 34L448 38L452 40L457 42L464 44L472 45L480 48L488 52L494 57ZM533 66L531 76L526 85L519 93L510 100L500 106L489 111L478 115L466 117L454 118L443 118L432 117L422 116L412 116L402 116L391 117L379 116L368 113L358 109L351 103L345 95L342 88L339 81L335 74L331 66L327 58L325 49L326 39L330 31L338 23L349 17L361 13L373 10L386 8L399 8L411 8L422 11L432 14L441 19L448 23L455 28L463 31L472 33L484 35L497 37L510 42L522 48L530 57ZM567 69L564 82L556 94L546 104L535 114L522 122L507 129L492 133L476 136L460 137L445 137L431 137L418 137L404 138L390 139L374 139L359 138L344 133L332 126L323 118L316 108L311 99L305 89L299 79L292 69L286 57L284 45L287 33L294 21L306 12L320 4L337 -2L354 -5L370 -8L387 -8L403 -7L418 -4L431 2L443 7L453 13L463 17L474 20L489 22L506 24L525 28L543 35L557 44L565 56ZM601 72L595 88L585 103L573 116L559 128L542 138L525 146L505 151L485 154L466 156L448 156L431 157L414 158L396 161L378 163L358 163L338 160L321 153L307 143L296 132L287 121L279 109L270 98L260 86L251 72L244 57L243 41L247 26L258 12L274 1L293 -9L313 -15L334 -20L355 -23L376 -23L396 -21L414 -16L430 -10L444 -3L457 3L471 6L488 8L508 9L532 12L556 18L577 27L592 40L600 56ZM632 75L625 94L613 111L599 127L582 141L563 153L541 162L517 168L494 172L471 174L450 175L430 178L410 181L388 185L365 187L341 186L318 181L298 172L283 160L270 147L258 133L246 120L233 107L219 92L207 75L201 57L201 38L209 20L224 3L244 -10L267 -21L291 -29L315 -34L340 -37L365 -37L389 -34L410 -28L429 -20L445 -13L462 -8L480 -6L503 -6L530 -5L560 -2L588 6L612 19L627 36L634 55ZM663 78L653 100L640 120L624 138L604 154L581 168L556 178L528 184L502 188L476 191L453 195L430 200L406 205L380 210L352 212L324 210L299 202L277 190L259 176L244 161L228 146L212 132L193 116L176 98L163 78L157 56L160 34L172 13L191 -5L215 -20L241 -32L268 -42L297 -48L326 -51L355 -50L382 -45L406 -37L427 -30L447 -24L468 -21L492 -21L521 -22L555 -22L590 -16L622 -5L647 12L661 32L666 55ZM691 81L681 105L667 128L648 149L626 167L599 182L569 192L539 200L509 205L482 210L456 216L430 223L402 231L371 236L339 237L308 232L280 222L256 208L236 192L217 176L197 160L174 144L151 126L131 105L117 81L113 56L120 31L136 8L159 -13L186 -29L216 -43L247 -54L279 -61L313 -63L345 -60L375 -54L402 -46L426 -39L449 -36L475 -36L506 -39L542 -41L583 -39L622 -32L656 -17L680 4L693 29L696 55ZM719 84L708 111L693 137L672 160L645 179L615 195L581 206L548 214L517 221L488 229L460 238L430 248L398 258L363 263L327 262L292 254L262 241L236 225L213 208L189 191L162 175L134 157L107 136L85 111L72 84L71 55L82 28L102 2L128 -20L158 -39L191 -54L226 -65L263 -72L300 -73L336 -69L369 -62L398 -55L425 -50L452 -50L484 -54L522 -59L565 -62L612 -58L654 -47L689 -28L712 -3L723 26L725 55ZM747 87L735 117L717 145L694 170L663 191L629 207L593 219L558 229L525 239L495 250L464 262L431 275L394 285L354 288L314 285L278 274L245 259L216 241L188 224L158 208L125 190L92 171L61 146L39 118L28 87L31 55L46 25L69 -3L98 -27L131 -47L167 -64L207 -76L248 -82L289 -82L328 -77L363 -70L394 -64L424 -63L456 -67L494 -74L540 -82L591 -84L641 -78L686 -62L720 -38L742 -9L752 23L753 56ZM774 90L761 123L741 153L714 179L679 201L641 219L603 232L568 244L535 257L503 272L470 288L432 302L390 312L346 313L303 306L264 293L229 276L196 259L162 242L125 226L85 207L47 185L14 157L-7 125L-14 90L-7 55L11 22L37 -7L69 -34L105 -56L145 -73L188 -85L234 -90L279 -89L320 -83L357 -78L390 -75L423 -79L461 -88L507 -99L560 -106L617 -107L671 -97L716 -77L749 -48L769 -15L779 21L780 56ZM800 93L786 128L763 160L731 188L694 211L653 230L615 245L579 261L546 278L512 296L475 315L433 330L386 337L338 336L292 326L250 311L212 294L174 277L133 262L89 245L43 225L1 199L-32 168L-51 131L-54 93L-44 55L-23 20L6 -12L40 -40L79 -64L124 -82L172 -93L222 -96L270 -94L313 -89L351 -86L386 -89L424 -98L468 -112L522 -125L582 -133L643 -130L699 -115L744 -90L776 -57L796 -20L805 18L806 56ZM63 330L63 332L61 334L60 335L57 337L55 338L53 339L51 339L49 340L47 341L45 342L43 343L40 344L37 344L35 343L32 342L30 341L28 340L26 339L23 338L21 337L18 336L17 334L15 332L15 330L16 328L17 326L19 324L20 322L23 321L25 320L28 319L31 319L33 319L36 320L38 320L40 320L42 319L45 319L48 318L51 317L54 318L58 318L60 320L62 322L63 324L64 326L64 328ZM96 330L94 335L91 339L86 343L81 346L76 348L71 351L66 353L62 356L58 358L52 361L46 363L40 363L34 363L27 361L22 359L16 357L11 355L5 354L-2 351L-8 349L-14 345L-18 340L-20 335L-20 330L-18 325L-15 320L-11 316L-7 312L-1 309L5 307L12 305L18 305L25 305L30 306L35 306L40 305L45 303L52 300L60 299L68 298L76 299L83 301L89 305L93 310L95 315L97 320L97 325ZM127 330L124 337L118 344L111 350L103 354L96 358L89 363L83 367L76 372L69 376L60 380L50 383L40 383L30 381L20 379L11 376L2 374L-7 371L-18 369L-29 365L-39 360L-47 354L-52 347L-55 338L-54 330L-51 322L-46 315L-40 308L-33 302L-24 297L-14 294L-3 293L8 292L17 293L25 292L32 291L40 288L49 284L60 280L73 277L86 277L98 279L109 284L117 291L123 298L127 306L129 314L129 322ZM158 330L152 340L144 349L134 356L124 362L115 369L107 375L100 382L91 389L81 395L68 400L54 402L40 401L26 399L13 396L1 393L-12 391L-27 388L-42 385L-57 380L-71 373L-81 363L-87 353L-88 341L-87 330L-83 319L-76 309L-68 300L-57 293L-44 287L-30 283L-16 282L-2 281L9 280L19 278L29 274L40 268L53 262L69 257L87 254L105 255L121 260L134 267L144 277L152 287L157 298L160 309L160 319ZM186 330L178 342L167 353L156 362L145 371L136 379L127 388L118 398L107 407L92 414L76 419L58 420L40 419L23 416L7 413L-10 411L-28 409L-48 406L-68 402L-87 395L-103 385L-114 373L-120 359L-121 344L-119 330L-114 316L-106 304L-94 293L-80 284L-63 277L-45 273L-27 272L-12 270L1 268L13 263L25 255L40 246L58 238L79 232L102 230L124 233L143 241L159 251L171 263L180 276L187 289L191 303L190 317ZM212 330L202 344L190 357L178 368L167 379L158 390L149 402L137 414L122 425L104 433L83 437L61 437L40 436L20 433L-1 431L-22 430L-46 429L-71 426L-95 420L-117 410L-135 397L-146 381L-152 364L-153 347L-151 330L-144 314L-133 299L-119 286L-100 276L-79 269L-57 265L-38 262L-22 259L-8 253L6 245L21 233L40 222L63 212L90 206L117 207L142 212L164 222L182 235L197 250L208 265L216 281L220 298L219 314Z' fill='none' stroke='%23e6f5c8' stroke-opacity='.13' stroke-width='1.2'/%3E%3C/svg%3E")}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;height:100vh;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
 header{background:var(--brand);color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px}
 h1{font:700 22px/1.1 "Inter Tight",sans-serif;margin:0 auto 0 0;color:var(--lime)}
 button,.btn{font:500 14px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:9px 13px;cursor:pointer;min-height:40px}
 header button,header .btn{background:transparent;color:#fff;border-color:#ffffff55}
-button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 main{display:grid;grid-template-columns:minmax(300px,420px) 1fr;min-height:0}
 aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px}
@@ -183,6 +185,56 @@ body.gps .mleg,body.medindo .mleg{display:none!important}
 #quadro td.qn{font-size:16px;margin-bottom:2px}.gpsb{font-size:12.5px;padding:6px 8px}
 .lbl{font-size:10.5px;max-width:96px;padding:2px 5px}.nm{font-size:12px;max-width:none}
 .leaflet-control-layers-expanded{max-height:50vh;overflow:auto;font-size:13px}
+}
+/* ---- aspeto ---- */
+.ico{flex:none}
+button,.btn{border-radius:10px;transition:background-color .15s,border-color .15s}
+@media(hover:hover){aside button:not(.pri,.on,.lnk,.fth):hover,aside .btn:hover{border-color:var(--tit)}button.pri:hover{background:#b03722}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+body:not(.imprimir) header{padding-block:12px}
+.tot{background:var(--brand) var(--curvas) right top/600px;margin:-14px -14px 14px;padding:12px 16px 18px;gap:0;justify-content:space-between}
+.tot div+div{border-left:1px solid #ffffff2e;padding-left:16px}.tot div{flex:1 1 auto}
+.tot b,:root[data-theme=dark] .tot b{color:#fff;font-size:30px;letter-spacing:-.01em;white-space:nowrap}.tot span{color:#d3e2d9}
+.lbt{display:grid;grid-template-columns:1fr 1fr}.lbt button{display:flex;align-items:center;gap:9px;text-align:left;line-height:1.25;min-height:46px;padding:6px 11px;background:var(--card)}.lbt .ico,.mbt .ico,.fic .ico{color:var(--tit)}
+#q{margin-top:6px;border-radius:12px;padding:11px 14px 11px 42px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%237b8a83' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") 13px center no-repeat}
+.chips button{border-radius:20px;background:var(--card);padding:6px 13px}.chips button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.mbt button{display:flex;align-items:center;justify-content:center;gap:7px}
+@media(min-width:761px){.mbt{display:none}}
+.item{display:flex;align-items:center;gap:13px;margin:8px 0;padding:10px 14px 10px 10px;border-radius:14px;background:var(--card);box-shadow:var(--somb)}
+.item .silh{flex:none;background:var(--panel);border-radius:9px}
+.itx{flex:1 1 auto}.item strong{display:block;font:600 16.5px/1.25 Inter,sans-serif}.item small{font-size:13px;margin-top:2px}.item .badge{display:inline-block;margin:4px 0 0}
+.iar{flex:none;font:600 15px Inter,sans-serif;font-variant-numeric:tabular-nums;color:var(--tit);white-space:nowrap}
+.ftit{margin:14px 0 12px}.ftit h2{font-size:28px;line-height:1.1;letter-spacing:-.01em;margin:0 0 5px;color:var(--tit)}.ftit p{margin:0;color:var(--mute);font-size:14px}
+.acts button{flex:1 1 auto;min-height:46px;font-size:15.5px}.navf .btn{flex:1 1 auto;background:var(--card)}
+h3{font:700 18px/1.2 "Inter Tight",sans-serif;margin:26px 0 8px;color:var(--tit)}
+.fic{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:14px}
+.fic>div{grid-column:1/-1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+.fic>.k{grid-column:span 3}.fic>.tx+.k,.fic>.k:nth-child(3){grid-column:1/-1}
+.fic dt{font-size:13px;text-transform:none;letter-spacing:0;margin:0}.fic .tx dt{display:flex;align-items:center;gap:7px;color:var(--ink);font-weight:600;font-size:14.5px;margin-bottom:3px}
+.fic .k dd{font:700 22px/1.2 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}.fic .k .hint{font:400 13px Inter,sans-serif}
+.art{border-radius:12px;padding:12px 13px;background:var(--card)}.art>strong{font-size:15.5px}
+.cf{grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.cf dt{font-size:12.5px;margin:0;text-transform:none;letter-spacing:0}.cf dd{font-size:14px;line-height:1.35}
+.bpt{color:light-dark(#a87800,#ffd166)}
+.rosa{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px;line-height:1.35}
+.rosa b{display:block;font-size:12.5px;font-weight:500;color:var(--mute)}.rosa .silh{display:block;margin:auto}
+.rn,.rs{grid-column:1/-1;text-align:center}.rn{order:1}.rw{order:2;text-align:right}.rc{order:3}.re{order:4}.rs{order:5}
+body:not(.imprimir) .lbl:not(.nm,.pt,.med,.lug,.alvo){width:max-content;max-width:170px;border-radius:8px;padding:4px 9px;line-height:1.3;font-weight:500}
+body:not(.imprimir) .nm{border:0;border-radius:8px;padding:4px 9px;box-shadow:0 1px 5px #0007}
+#map .leaflet-bar{border:0;border-radius:10px;overflow:hidden;box-shadow:0 1px 6px #0006}
+#map .leaflet-bar a,#map .gpsbt button{width:38px;height:38px;line-height:38px;border-radius:0;color:#16201c}#map .gpsbt.on button{color:#1a73e8}
+#map .leaflet-control-layers{border:0;border-radius:10px;box-shadow:0 1px 6px #0006;color:#16201c}#map .leaflet-control-layers-toggle{width:40px;height:40px}
+.anoc{background:#fff;padding:0 4px;border-radius:10px;box-shadow:0 1px 6px #0006}.anoc select{border:0;background:#fff;color:#16201c;height:38px;font-weight:500;max-width:176px}
+aside .btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.mleg{border-radius:10px;padding:7px 10px}
+#cofre{background:var(--brand) var(--curvas) center/cover no-repeat}#cofre .cx{border-radius:20px;padding:24px 22px 20px}#cofre h2{font-size:24px}
+#quadro h2{font-size:26px;color:var(--tit)}
+@media(max-width:760px){
+.tot{margin:-12px -14px 12px;padding:6px 14px 16px}.tot b{font-size:26px}.tot span{font-size:13px}
+body:not(.imprimir) header{padding-block:8px}
+.lbt button{font-size:13.5px}.mbt button{flex:1 1 0;min-height:44px;background:var(--card)}.chips button{min-height:40px}
+.item{padding:9px 13px 9px 9px;margin:8px 0}
+#map{z-index:0}.anoc select{max-width:140px}body.vl:not(.vm) aside{border-top-color:var(--brand)}
+body:not(.imprimir) .lbl:not(.nm,.pt,.med,.lug,.alvo){max-width:118px;padding:3px 7px;font-size:11px}
 }
 </style>
 </head>

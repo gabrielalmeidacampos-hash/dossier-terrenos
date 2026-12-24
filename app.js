@@ -73,6 +73,18 @@ const CATS={florestal:['Pinhal / florestal','#7bc96f'],agricola:['Cultura / agr�
 const cat=t=>t.cat||(t.artigos.some(a=>/urbano/i.test(a.tipo))?'urbano':/pinhal|eucal|mato|florest/i.test(t.nome+' '+t.artigos.map(a=>a.desc||'').join(' '))?'florestal':'agricola');
 // trajeto de carro até ao terreno: Google Maps (direções a partir de onde a pessoa está) e Waze (navegação)
 const navU=c=>{const ll=`${c[0].toFixed(6)},${c[1].toFixed(6)}`;return {gm:`https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving`,wz:`https://waze.com/ul?ll=${ll}&navigate=yes`}};
+// contorno do terreno em miniatura, desenhado a partir do próprio polígono (norte para cima)
+const ALF='<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.4"/>';
+function silh(t,cor,l=44){
+  const ps=t.polys.filter(p=>p.length>2),pts=ps.flat();
+  if(!pts.length)return `<svg class="silh" width="${l}" height="${l}" viewBox="-10 -10 44 44" fill="none" stroke="${cor}" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">${ALF}</svg>`;
+  const k=Math.cos(pts[0][0]*Math.PI/180),X=pts.map(p=>p[1]*k),Y=pts.map(p=>-p[0]),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),m=l*.13,e=(l-2*m)/(Math.max(x1-x0,y1-y0)||1);
+  const f=p=>((p[1]*k-(x0+x1)/2)*e+l/2).toFixed(1)+' '+((-p[0]-(y0+y1)/2)*e+l/2).toFixed(1);
+  return `<svg class="silh" width="${l}" height="${l}" viewBox="0 0 ${l} ${l}" aria-hidden="true"><path d="${ps.map(p=>'M'+p.map(f).join('L')+'Z').join('')}" fill="${cor}" fill-opacity=".32" stroke="${cor}" stroke-width="2" stroke-linejoin="round"/></svg>`}
+const ico=(d,l=20)=>`<svg class="ico" viewBox="0 0 24 24" width="${l}" height="${l}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC={quadro:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',atz:'<path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5"/><path d="M3 4.5v5h5M21 19.5v-5h-5"/>',campo:'<path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',seg:'<path d="M12 3 5 6v5.5c0 4.5 3 7.800 7 9.5 4-1.700 7-5 7-9.5V6z"/><path d="m9 12 2.200 2.200L15.200 10"/>',
+ pdm:'<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5"/>',registo:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',valor:'<path d="M17.5 6.5A7 7 0 1 0 17.5 17.5M4 10.5h9M4 13.5h8"/>',acesso:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3"/>',relevo:'<path d="m2.5 19 6.5-11 4 6.5 2.5-4L21.5 19z"/>',vegetacao:'<path d="m12 2.5 5 7h-2.5L19 16h-6v5h-2v-5H5l4.5-6.5H7z"/>',fogo:'<path d="M12 3c.5 4 5.5 5.800 5.5 11a5.5 5.5 0 0 1-11 0c0-2.5 1.300-4 2.5-5 .2 1.700.9 2.600 1.800 3C10.400 8.800 10.600 5.5 12 3z"/>'};
+const nArtT=n=>n+(n===1?' artigo':' artigos');
 const PIN='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#d7263d"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>';
 const navF=t=>{const c=centro(t);if(!c||ver&&(t.ocultar||[]).includes('chegar'))return '';const u=navU(c);return `<div class="row navf"><a class="btn" href="${esc(u.gm)}" target="_blank" rel="noopener">${PIN} Ir de carro: Google Maps</a><a class="btn" href="${esc(u.wz)}" target="_blank" rel="noopener">Waze</a></div>`};
 const fmtEur=v=>Number(v).toLocaleString('pt-PT',{maximumFractionDigits:0})+' €';
@@ -139,7 +151,7 @@ const ANOS=[
 let anoL=null;
 const lidarG=()=>{const g=L.layerGroup(db.terrenos.filter(t=>t.lidar).map(t=>L.imageOverlay(t.lidar.img,t.lidar.b,{attribution:'Relevo: LiDAR DGT 2024'})));g.setOpacity=o=>g.eachLayer(l=>l.setOpacity(o));return g};
 const anoC=L.control({position:'topright'});anoC.onAdd=()=>{const d=L.DomUtil.create('div','anoc');L.DomEvent.disableClickPropagation(d);
-  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem atual (2025)</option>${ver?'':'<optgroup label="Relevo"><option value="lidar">Relevo LiDAR 2024 (curvas)</option></optgroup>'}<optgroup label="DGT (nacional)">${ANOS.filter(a=>a[0][0]==='d').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
+  d.innerHTML=`<select id="selAno" aria-label="Imagem de outro ano"><option value="">Imagem de 2025</option>${ver?'':'<optgroup label="Relevo"><option value="lidar">Relevo LiDAR 2024 (curvas)</option></optgroup>'}<optgroup label="DGT (nacional)">${ANOS.filter(a=>a[0][0]==='d').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Ortofotos da Câmara">${ANOS.filter(a=>a[0][0]==='c').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup><optgroup label="Arquivo Esri (fim de cada ano)">${ANOS.filter(a=>a[0][0]==='w').map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</optgroup></select><input id="opAno" type="range" min="0" max="100" value="100" aria-label="Transparência da imagem antiga" hidden>`;
   d.querySelector('select').onchange=e=>{if(anoL){map.removeLayer(anoL);anoL=null}const a=e.target.value==='lidar'?['lidar','',lidarG]:ANOS.find(x=>x[0]===e.target.value);const r=d.querySelector('input');r.hidden=!a;if(a){anoL=a[2]();anoL.setOpacity(r.value/100);anoL.addTo(map);if(e.target.value==='lidar'&&!db.terrenos.some(t=>t.lidar))toast('Ainda não há relevo LiDAR para estes terrenos.');if(e.target.value==='c2018'&&map.getZoom()<16)toast('Aproxime o mapa para ver a imagem de 2018.')}draw()};
   d.querySelector('input').oninput=e=>{if(anoL)anoL.setOpacity(e.target.value/100)};
   return d};
@@ -168,7 +180,7 @@ function vizinhos(t){
 const legC=L.control({position:'bottomleft'});legC.onAdd=()=>{const d=L.DomUtil.create('div','mleg');L.DomEvent.disableClickPropagation(d);return d};legC.addTo(map);
 const SW=(c,dash,txt)=>`<div><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="${c}" stroke-width="3" ${dash?'stroke-dasharray="5 4"':''}/></svg>${txt}</div>`;
 function legenda(){const el=legC.getContainer();if(!el)return;const t=vista==='t'&&cur();let h='';
-  if(t){h+=SW('#ff6f59',0,'Terreno (levantamento)');if(t.artigos.some(a=>a.bupi))h+=SW('#ffd166',1,'Limite do artigo no BUPi');}
+  if(t){h+=SW('#ff6f59',0,'Terreno');if(t.artigos.some(a=>a.bupi))h+=SW('#ffd166',1,'Limite no BUPi');}
   else h=Object.values(CATS).map(([n,c])=>SW(c,0,n)).join('');
   el.innerHTML=h;el.style.display=h?'':'none'}
 function draw(fit){legenda();if(fit)gpsSeg=false;
@@ -213,10 +225,10 @@ function render(){
   }
   s.innerHTML=`
   <div class="tot"><div><b>${db.terrenos.length}</b><span>terrenos</span></div><div><b>${fmtA(tot)}</b><span>área desenhada</span></div><div><b>${nArt}</b><span>artigos</span></div></div>
-  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">Quadro-resumo e Excel</button><button id="bAtz" type="button">Verificar atualizações</button><button id="bCampo" type="button">Mapas sem rede</button>${chaveMem?'<button id="bSeg" type="button">Segurança</button>':''}</div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
+  ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">${ico(IC.quadro)}Quadro-resumo e Excel</button><button id="bAtz" type="button">${ico(IC.atz)}Verificar atualizações</button><button id="bCampo" type="button">${ico(IC.campo)}Mapas sem rede</button>${chaveMem?'<button id="bSeg" type="button">'+ico(IC.seg)+'Segurança</button>':''}</div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
-  <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}<button id="bMapa" class="mapa">${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">Onde estou</button></div>
-  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}"><strong><i class="dot" style="background:${CATS[cat(x)][1]}"></i>${esc(x.nome||'Sem nome')}${vendaTxt(x)?` <span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${x.polys.length?fmtA(area(x.polys)):x.ponto?'localização no mapa':'sem polígono'} · ${x.artigos.length} artigo(s)</small></button>`).join('')||`<p class="hint">${esc(db.terrenos.length?(q?`Nenhum terreno corresponde a "${q}"${fc?' neste filtro':''}.`:'Nenhum terreno neste filtro.'):msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}</div>
+  <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}</div><div class="row mbt"><button id="bMapa" class="mapa">${ico(IC.campo,18)}${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">${ico(ALF,18)}Onde estou</button></div>
+  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}">${silh(x,`var(--c-${cat(x)})`)}<span class="itx"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${nArtT(x.artigos.length)}</small>${vendaTxt(x)?`<span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</span><span class="iar">${x.polys.length?fmtA(area(x.polys)):x.ponto?'só localização':'sem polígono'}</span></button>`).join('')||`<p class="hint">${esc(db.terrenos.length?(q?`Nenhum terreno corresponde a "${q}"${fc?' neste filtro':''}.`:'Nenhum terreno neste filtro.'):msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}</div>
 `;
   s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
   s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
@@ -232,32 +244,10 @@ function render(){
 
 function ficha(t){
   const v=vizinhos(t),ad=area(t.polys),ar=areaReg(t);
-  return `<h2>${esc(t.nome||'Sem nome')}</h2>
-  <dl>
-   <dt>Localização</dt><dd>${esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', ')||'—')}</dd>
-   <dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):t.ponto?'— (só a localização, assinalada no mapa)':'— (sem polígono)'}</dd>
-   ${t.polys.length?`<dt>Perímetro</dt><dd>${fmtM(perim(t))}</dd>`:''}
-   <dt>Área total dos artigos</dt><dd>${ar?fmtA(ar)+' <span class="hint">(na caderneta)</span>':'—'}</dd>
-   ${t.descricao?`<dt>Registo predial</dt><dd>${esc(t.descricao)}</dd>`:''}
-   ${t.pdm?`<dt>PDM</dt><dd>${esc(t.pdm)}</dd>`:''}
-   ${vendaTxt(t)?`<dt>Venda</dt><dd><b>${esc(vendaTxt(t))}</b>${t.venda.obs?'<br>'+esc(t.venda.obs):''}</dd>`:''}
-   ${t.avaliacao&&!ver?`<dt>Valor indicativo</dt><dd>${esc(t.avaliacao)} <span class="hint">(só aqui, não vai na partilha nem no PDF)</span></dd>`:''}
-   ${t.acesso?`<dt>Acessos</dt><dd>${esc(t.acesso)}</dd>`:''}
-   ${t.relevo?`<dt>Relevo</dt><dd>${esc(t.relevo)}</dd>`:''}${t.vegetacao?`<dt>Vegetação</dt><dd>${esc(t.vegetacao)}</dd>`:''}
-   ${t.fogo?`<dt>Incêndio</dt><dd>${esc(t.fogo)}</dd>`:''}
-  </dl>
-  <div id="fSec">${fotosH(t)}</div>
-  <h3>Artigos matriciais</h3>
-  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
-   ${a.bupi?`<div class="hint"><span style="color:#ffd166">┅</span> BUPi: processo n.º ${esc(a.bupi.proc)}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)${t.verif?`, confirmado a ${dataPT(t.verif)}`:''}</div>`:''}
-   ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
-   ${(t.semViz||pr&&!pr.viz)?'':`<dl style="margin-top:6px">${DIRS.map(([k,n])=>`<dt>${n}</dt><dd>${esc(a[k]||'—')}</dd>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
-  ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
-  <ul class="viz">${DIRS.map(([k,n])=>`<li><strong>${n}:</strong> ${v[k].map(esc).join(', ')||'—'}</li>`).join('')}</ul>`}
-  ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
-  <div class="row">${ver?`<button class="pri" id="bPdf">Guardar em PDF</button><button id="bZoom">Ver no mapa</button></div>${navF(t)}<p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`<button class="pri" id="bShare">Partilhar</button><button id="bZoom">Ver no mapa</button></div>${navF(t)}
-  ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}
-  <div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
+  const D=(ic,n,h)=>`<div class="tx"><dt>${ico(IC[ic],18)}${n}</dt><dd>${h}</dd></div>`;
+  return `<div class="ftit"><h2>${esc(t.nome||'Sem nome')}</h2><p><i class="dot" style="background:var(--c-${cat(t)})"></i>${CATS[cat(t)][0]}${[t.freguesia,t.concelho,t.distrito].some(Boolean)?' · '+esc([...new Set([t.freguesia,t.concelho,t.distrito].filter(Boolean))].join(', ')):''}</p></div>
+  <div class="row acts">${ver?'<button class="pri" id="bPdf">Guardar em PDF</button>':'<button class="pri" id="bShare">Partilhar</button>'}</div>${navF(t)}
+  ${ver?'':`<div id="cShare" hidden class="art"><strong>Partilhar esta ficha</strong>
    <p class="hint">Quem abrir o link vê só este terreno: mapa, área e artigos. Os dados vão dentro do próprio link e não ficam guardados em lado nenhum.${fotosDe(t).length?' As fotografias vão cifradas: o link leva só as chaves das fotos deste terreno.':''}${fFila.some(x=>x.op==='add'&&x.rec.t===t.id)?' As fotos ainda por enviar não vão no link.':''}</p>
    <p style="margin:8px 0 2px;font-weight:600">O que incluir</p><p class="hint" style="margin:0 0 4px">Vale para o PDF e para o link (no link o mapa aparece sempre). O valor indicativo nunca vai.${t.notas?' As notas só vão se as marcar aqui, terreno a terreno.':''}</p>
    <div class="opc">${OPC.filter(([k])=>temOpc(t,k)||k==='fotos'&&fotosK.length).map(([k,n])=>`<label${temOpc(t,k)?'':' hidden'}><input type="checkbox" data-o="${k}" ${offG().includes(k)?'':'checked'}> ${n}</label>`).join('')}</div>
@@ -265,6 +255,29 @@ function ficha(t){
    <input id="shLink" readonly style="margin-top:8px;font-size:13px" aria-label="Link de partilha">
    <div class="row"><button class="pri" id="shCopy">Copiar link</button><a class="btn" id="shWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a><button id="shPdf">Ficha em PDF</button></div>
    ${location.protocol==='file:'?'<p class="hint">Atenção: o link só funciona para outras pessoas quando a app estiver aberta a partir do endereço online.</p>':''}</div>`}
+  <dl class="fic">
+   <div class="${t.polys.length?'k':'tx'}"><dt>Área desenhada</dt><dd>${t.polys.length?fmtA(ad):t.ponto?'— (só a localização, assinalada no mapa)':'— (sem polígono)'}</dd></div>
+   ${t.polys.length?`<div class="k"><dt>Perímetro</dt><dd>${fmtM(perim(t))}</dd></div>`:''}
+   <div class="k"><dt>Área total dos artigos</dt><dd>${ar?fmtA(ar)+' <span class="hint">(na caderneta)</span>':'—'}</dd></div>
+   ${vendaTxt(t)?D('valor','Venda',`<b>${esc(vendaTxt(t))}</b>${t.venda.obs?'<br>'+esc(t.venda.obs):''}`):''}
+   ${t.avaliacao&&!ver?D('valor','Valor indicativo',`${esc(t.avaliacao)} <span class="hint">(só aqui, não vai na partilha nem no PDF)</span>`):''}
+   ${t.descricao?D('registo','Registo predial',esc(t.descricao)):''}
+   ${t.pdm?D('pdm','PDM',esc(t.pdm)):''}
+   ${t.acesso?D('acesso','Acessos',esc(t.acesso)):''}
+   ${t.relevo?D('relevo','Relevo',esc(t.relevo)):''}${t.vegetacao?D('vegetacao','Vegetação',esc(t.vegetacao)):''}
+   ${t.fogo?D('fogo','Incêndio',esc(t.fogo)):''}
+  </dl>
+  <div id="fSec">${fotosH(t)}</div>
+  <h3>Artigos matriciais</h3>
+  ${t.artigos.map(a=>`<div class="art"><strong>${esc(a.tipo)} ${esc(a.numero)}${a.seccao?' · secção '+esc(a.seccao):''}</strong><div class="hint">${esc([a.local,a.freguesia&&'freguesia '+a.freguesia].filter(Boolean).join(' · '))}${a.area?' · artigo com '+fmtA(num(a.area)):''}${a.parte?' · quota '+esc(a.parte):''}</div>
+   ${a.bupi?`<div class="hint"><span class="bpt">┅</span> BUPi: processo n.º ${esc(a.bupi.proc)}, limite do artigo com ${fmtA(a.bupi.area)} (tracejado amarelo no mapa)${t.verif?`, confirmado a ${dataPT(t.verif)}`:''}</div>`:''}
+   ${a.desc||a.vpt?`<div class="hint">${esc([a.desc,a.ano&&'inscrito em '+a.ano,a.vpt&&'VPT '+a.vpt+' €'].filter(Boolean).join(' · '))}</div>`:''}
+   ${(t.semViz||pr&&!pr.viz)?'':`<dl class="cf">${DIRS.map(([k,n])=>`<div><dt>${n}</dt><dd>${esc(a[k]||'—')}</dd></div>`).join('')}</dl>`}</div>`).join('')||'<p class="hint">Sem artigos.</p>'}
+  ${(t.semViz||pr&&!pr.viz)?'':`<h3>Vizinhos (confrontações)</h3>
+  <div class="rosa">${DIRS.map(([k,n])=>`<div class="r${k}"><b>${n}</b>${v[k].map(esc).join(', ')||'—'}</div>`).join('')}<div class="rc">${silh(t,'var(--accent)',84)}</div></div>`}
+  ${t.notas&&(!pr||pr.notas)?`<h3>Notas</h3><p style="white-space:pre-wrap">${esc(t.notas)}</p>`:''}
+  <div class="row"><button id="bZoom">Ver no mapa</button></div>${ver?`<p class="hint">Ficha partilhada por link. <a href="${esc(location.pathname)}">Abrir o meu próprio dossier</a></p>`:`
+  ${centro(t)?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://earth.google.com/web/@${centro(t)[0].toFixed(6)},${centro(t)[1].toFixed(6)},150a,400d,35y,0h,0t,0r">Ver no Google Earth</a>${t.polys.length?'<button id="bKml">KML para o Google Earth</button>':''}</div><p class="hint">No Google Earth (app ou computador) há imagens de outros anos: no Google Earth Pro, botão do relógio "Imagens históricas". O ficheiro KML abre o terreno desenhado no Google Earth.</p>`:''}`}
 `;
 }
 function bindFicha(t){
