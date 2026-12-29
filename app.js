@@ -5,6 +5,33 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 
 const b64e=o=>{const u=new TextEncoder().encode(JSON.stringify(o));let b='';u.forEach(c=>b+=String.fromCharCode(c));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const b64d=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+const bin=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+// Links de partilha novos (#v2=): o mesmo conteúdo, comprimido (deflate) para o link ficar mais curto. Ao abrir, descomprime-se
+// aqui, sem depender do navegador, porque os telemóveis mais antigos não têm DecompressionStream. Os links #v= já enviados continuam a abrir.
+function infla(u,max=2e6){ // RFC 1951; dá erro se os dados estiverem cortados ou estragados
+  let p=0,b=0,n=0,fim;const o=[];
+  const bits=k=>{while(n<k){if(p>=u.length)throw new Error('cortado');b|=u[p++]<<n;n+=8}const v=b&((1<<k)-1);b>>>=k;n-=k;return v};
+  const arv=ls=>{const c=Array(16).fill(0),of=Array(16).fill(0),s=[];for(const l of ls)c[l]++;c[0]=0;for(let i=1;i<16;i++)of[i]=of[i-1]+c[i-1];ls.forEach((l,i)=>{if(l)s[of[l]++]=i});return {c,s}};
+  const simb=h=>{let cod=0,pri=0,ix=0;for(let l=1;l<16;l++){cod|=bits(1);const c=h.c[l];if(cod-c<pri)return h.s[ix+cod-pri];ix+=c;pri=(pri+c)<<1;cod<<=1}throw new Error('código')};
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LX=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DX=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  do{fim=bits(1);const tp=bits(2);
+    if(tp===0){b=n=0;const l=u[p]|u[p+1]<<8;p+=4;if(!(p+l<=u.length)||o.length+l>max)throw new Error('cortado');for(let i=0;i<l;i++)o.push(u[p++]);continue}
+    let H,D;
+    if(tp===1){H=arv(Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8));D=arv(Array(30).fill(5))}
+    else if(tp===2){const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4,cl=Array(19).fill(0),ls=[];
+      for(let i=0;i<nc;i++)cl[[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15][i]]=bits(3);
+      const C=arv(cl);while(ls.length<nl+nd){const x=simb(C);if(x<16)ls.push(x);else{if(x===16&&!ls.length)throw new Error('código');const v=x===16?ls[ls.length-1]:0,k=x===16?3+bits(2):x===17?3+bits(3):11+bits(7);for(let i=0;i<k;i++)ls.push(v)}}
+      H=arv(ls.slice(0,nl));D=arv(ls.slice(nl,nl+nd))}
+    else throw new Error('bloco');
+    for(let x;(x=simb(H))!==256;){if(x<256)o.push(x);else{x-=257;if(!(x<29))throw new Error('código');const l=LB[x]+bits(LX[x]),y=simb(D);if(!(y<30))throw new Error('código');const d=DB[y]+bits(DX[y]);if(d>o.length)throw new Error('distância');for(let i=0;i<l;i++)o.push(o[o.length-d])}
+      if(o.length>max)throw new Error('grande demais')}
+  }while(!fim);
+  return Uint8Array.from(o)}
+async function linkV(o){ // a parte do link depois do endereço; sem CompressionStream (navegador antigo) sai no formato anterior
+  const v1='#v='+b64e(o);if(typeof CompressionStream==='undefined')return v1;
+  try{const s=new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw')),v2='#v2='+b64u(new Uint8Array(await new Response(s).arrayBuffer()));
+    return v2.length<v1.length?v2:v1}catch(e){return v1}}
 let db,ver=null;
 // Links de partilha (#v=): os dados vêm de fora, por isso só se aceitam os campos conhecidos, com o tipo certo.
 const S_=v=>v==null?'':String(v),N_=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
@@ -34,7 +61,9 @@ function limpa(o){
   if(Array.isArray(o.fotos))t.fotos=o.fotos.slice(0,20).map(a=>Array.isArray(a)?fRec({id:a[0],k:a[1],t:'v',tipo:a[2],v:a[3],txt:a[4],data:a[5],ll:a.length>=8?[a[6],a[7]]:null}):null).filter(Boolean);
   return t;
 }
-if(location.hash.startsWith('#v=')){try{ver=limpa(b64d(location.hash.slice(3)))}catch(e){ver=null}}
+let linkMau=false; // link de partilha cortado ou estragado
+const LV=/^#v2?=/.exec(location.hash);
+if(LV){const h=location.hash.slice(LV[0].length);try{ver=limpa(LV[0]==='#v='?b64d(h):JSON.parse(new TextDecoder().decode(infla(bin(h)))))}catch(e){ver=null}linkMau=!ver}
 if(ver){db={terrenos:[ver]};document.body.classList.add('ver')}
 if(!db)db={terrenos:[]};
 let msg='A carregar os terrenos…';
@@ -42,7 +71,6 @@ let msg='A carregar os terrenos…';
 const KK='dossierTerrenos.chave'; // versão anterior: chave guardada sem PIN (só serve para passar a PIN)
 let LINK=null; // link-chave aberto agora: #p= (chave cifrada com uma palavra-passe) ou #k= (chave às claras, links antigos)
 if(/^#[kp]=/.test(location.hash)){LINK={t:location.hash[1],s:location.hash.slice(3)};history.replaceState(null,'',location.pathname)}
-const bin=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 let chaveMem=null,envP=null,faltaD=false; // faltaD: não foi possível descarregar o dossier (sem rede)
 // dados.enc descarrega-se enquanto a pessoa escreve o PIN; a chave só fica confirmada se o conseguir decifrar
 const baixar=()=>envP||(envP=(async()=>{try{const r=await fetch('dados.enc',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);
@@ -211,11 +239,17 @@ function draw(fit){legenda();if(fit)gpsSeg=false;
   gpsInfo();
 }
 
+// só a lista de terrenos: ao escrever na pesquisa muda-se apenas isto, sem mexer na caixa (o teclado não se fecha)
+function listaH(){
+  const lista=db.terrenos.filter(t=>(!q||textoT(t).includes(sem(q)))&&(!fc||(fc==='venda'?t.venda&&/venda/i.test(t.venda.estado||''):cat(t)===fc)));
+  return lista.map(x=>`<button class="item" data-id="${esc(x.id)}">${silh(x,`var(--c-${cat(x)})`)}<span class="itx"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${nArtT(x.artigos.length)}</small>${vendaTxt(x)?`<span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</span><span class="iar">${x.polys.length?fmtA(area(x.polys)):x.ponto?'só localização':'sem polígono'}</span></button>`).join('')||`<p class="hint">${esc(db.terrenos.length?(q?`Nenhum terreno corresponde a "${q}"${fc?' neste filtro':''}.`:'Nenhum terreno neste filtro.'):msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}
+function listaLiga(){
+  $('lst').querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
+  if($('bDeNovo'))$('bDeNovo').onclick=e=>{e.target.disabled=true;e.target.textContent='A descarregar…';deNovo()}}
 function render(){
   const s=document.getElementById('side');
   const tot=db.terrenos.reduce((a,t)=>a+area(t.polys),0);
   const nArt=totaisA().n;
-  const lista=db.terrenos.filter(t=>(!q||textoT(t).includes(sem(q)))&&(!fc||(fc==='venda'?t.venda&&/venda/i.test(t.venda.estado||''):cat(t)===fc)));
   const t=cur();
   if(vista==='t'&&t){
     s.innerHTML=`${ver?'':`<div class="row" style="margin-top:0"><button id="bVolt">← Todos os terrenos</button>${db.terrenos.length>1?`<select id="selT" aria-label="Escolher terreno" style="flex:1;width:auto">${db.terrenos.map(x=>`<option value="${esc(x.id)}"${x.id===selId?' selected':''}>${esc(x.nome)}</option>`).join('')}</select>`:''}</div>`}
@@ -228,15 +262,14 @@ function render(){
   ${db.terrenos.length?`<div class="row lbt"><button id="bQuadro" type="button">${ico(IC.quadro)}Quadro-resumo e Excel</button><button id="bAtz" type="button">${ico(IC.atz)}Verificar atualizações</button><button id="bCampo" type="button">${ico(IC.campo)}Mapas sem rede</button>${chaveMem?'<button id="bSeg" type="button">'+ico(IC.seg)+'Segurança</button>':''}</div>${atualG().quando?`<p class="hint lbh">Última verificação do BUPi e do PDM: ${dataPT(atualG().quando)}</p>`:''}`:''}
   <input id="q" placeholder="Procurar por nome, artigo, vizinho…" value="${esc(q)}" aria-label="Procurar">
   <div class="chips">${[['','Todos'],...Object.entries(CATS).map(([k,[n]])=>[k,n.split(' /')[0]]),...(db.terrenos.some(t=>t.venda&&t.venda.estado)?[['venda','À venda']]:[])].map(([k,n])=>`<button data-f="${k}" class="${fc===k?'on':''}">${k&&k!=='venda'?`<i style="background:${CATS[k][1]}"></i>`:''}${n}</button>`).join('')}</div><div class="row mbt"><button id="bMapa" class="mapa">${ico(IC.campo,18)}${document.body.classList.contains('vm')?'Esconder mapa':'Ver no mapa'}</button><button id="bGps" class="mapa">${ico(ALF,18)}Onde estou</button></div>
-  <div id="lst">${lista.map(x=>`<button class="item" data-id="${esc(x.id)}">${silh(x,`var(--c-${cat(x)})`)}<span class="itx"><strong>${esc(x.nome||'Sem nome')}</strong><small>${esc([...new Set([x.freguesia,x.concelho].filter(Boolean))].join(', '))} · ${nArtT(x.artigos.length)}</small>${vendaTxt(x)?`<span class="badge">${esc(vendaTxt(x).split(' (')[0])}</span>`:''}</span><span class="iar">${x.polys.length?fmtA(area(x.polys)):x.ponto?'só localização':'sem polígono'}</span></button>`).join('')||`<p class="hint">${esc(db.terrenos.length?(q?`Nenhum terreno corresponde a "${q}"${fc?' neste filtro':''}.`:'Nenhum terreno neste filtro.'):msg)}</p>${faltaD&&chaveMem?'<button id="bDeNovo" type="button">Tentar de novo</button>':''}`}</div>
+  <div id="lst">${listaH()}</div>
 `;
-  s.querySelector('#q').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const i=document.getElementById('q');i.focus();i.setSelectionRange(p,p)};
-  s.querySelectorAll('.item').forEach(b=>b.onclick=()=>abrir(b.dataset.id));
+  $('q').oninput=e=>{q=e.target.value;$('lst').innerHTML=listaH();listaLiga()};
+  listaLiga();
   if($('bQuadro'))$('bQuadro').onclick=abreQ;
   if($('bAtz'))$('bAtz').onclick=abreAtz;
   if($('bCampo'))$('bCampo').onclick=abreCampo;
   if($('bSeg'))$('bSeg').onclick=abreSeg;
-  if($('bDeNovo'))$('bDeNovo').onclick=e=>{e.target.disabled=true;e.target.textContent='A descarregar…';deNovo()};
   s.querySelectorAll('.chips [data-f]').forEach(b=>b.onclick=()=>{fc=b.dataset.f;render();draw(true)});
   $('bMapa').onclick=()=>{document.body.classList.toggle('vm');if(!document.body.classList.contains('vm'))gpsDesliga();render();map.invalidateSize();draw(true)};
   $('bGps').onclick=()=>{if(!document.body.classList.contains('vm')){document.body.classList.add('vm');render();map.invalidateSize();draw(true)}gpsLiga()};
@@ -284,13 +317,14 @@ function bindFicha(t){
   bindFotos(t);
   $('bZoom').onclick=()=>{draw(true);scrollTo({top:0,behavior:'smooth'})};
   if($('bKml'))$('bKml').onclick=()=>{const k=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(t.nome)}</name><Style id="s"><LineStyle><color>ff596fff</color><width>3</width></LineStyle><PolyStyle><color>33596fff</color></PolyStyle></Style>${t.polys.map((p,i)=>`<Placemark><name>${esc(t.nome)}${t.polys.length>1?' '+(i+1):''}</name><styleUrl>#s</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...p,p[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}${t.artigos.filter(a=>a.bupi).map(a=>`<Placemark><name>BUPi ${esc(a.numero)}</name><Style><LineStyle><color>ff66d1ff</color><width>2</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${[...a.bupi.anel,a.bupi.anel[0]].map(v=>v[1]+','+v[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}</Document></kml>`;
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}));a.download=(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'')+'.kml';document.body.append(a);a.click();a.remove()};
+    baixa(new Blob([k],{type:'application/vnd.google-earth.kml+xml'}),(t.nome||'terreno').replace(/[^\w\-À-ú ]+/g,'')+'.kml')};
   if(ver){$('bPdf').onclick=()=>{const off=t.ocultar||[];imprimir({off,viz:!off.includes('viz'),notas:1})};
     return}
   const cx=[...document.querySelectorAll('#cShare [data-o]')];
   const off=()=>cx.filter(c=>!c.checked).map(c=>c.dataset.o);
   const S=k=>!off().includes(k);
   $('shPdf').onclick=()=>imprimir({off:off(),viz:S('viz'),notas:S('notas')});
+  let lk=null;
   const link=()=>{try{localStorage.setItem(KO,JSON.stringify(off()))}catch(e){}
     const o={nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,distrito:t.distrito,descricao:t.descricao,polys:t.polys,ponto:t.ponto,cat:cat(t)};
     for(const k of ['pdm','acesso','relevo','vegetacao','fogo','venda'])if(S(k))o[k]=t[k];
@@ -299,12 +333,14 @@ function bindFicha(t){
     if(S('notas'))o.notas=t.notas;
     if(S('fotos')){const fs=fotosDe(t).filter(r=>!r.fila).slice(0,12);if(fs.length)o.fotos=fs.map(r=>[r.id,r.k,r.tipo[0],r.v||'',r.txt||'',(r.data||'').slice(0,10),...(r.ll?[+r.ll[0].toFixed(6),+r.ll[1].toFixed(6)]:[])])}
     const oc=off().filter(k=>['mapa','medidas','loc','vert','chegar','vpt','bupi'].includes(k));if(oc.length)o.ocultar=oc;
-    const u=location.href.split('#')[0]+'#v='+b64e(o);$('shLink').value=u;$('shWa').href='https://wa.me/?text='+encodeURIComponent(`Terreno ${t.nome}: ${u}`)};
+    // enquanto o link novo não está pronto não fica lá o anterior, que podia levar algo que se acabou de desmarcar
+    const L=$('shLink'),W=$('shWa');L.value='';W.removeAttribute('href');
+    const eu=lk=linkV(o).then(h=>{const u=location.href.split('#')[0]+h;if(eu===lk&&L.isConnected){L.value=u;W.href='https://wa.me/?text='+encodeURIComponent(`Terreno ${t.nome}: ${u}`)}})};
   $('bShare').onclick=()=>{$('cShare').hidden=!$('cShare').hidden;link()};
   cx.forEach(c=>c.onchange=link);
   $('shTodos').onclick=()=>{cx.forEach(c=>{if(c.dataset.o!=='notas')c.checked=true});link()};
   $('shMin').onclick=()=>{cx.forEach(c=>c.checked=ESSENC.includes(c.dataset.o));link()};
-  $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiado.')}catch(e){$('shLink').select();toast('Selecione o link e copie.')}};
+  $('shCopy').onclick=async()=>{await lk;try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiado.')}catch(e){$('shLink').select();toast('Selecione o link e copie.')}};
 }
 
 let pr=null;
@@ -521,14 +557,18 @@ async function idf(svc,lay,geom,gtype,ext){
   const u=PDM+svc+'/MapServer/identify?'+new URLSearchParams({geometry:geom,geometryType:gtype,sr:4326,layers:lay,tolerance:0,mapExtent:ext,imageDisplay:'800,800,96',returnGeometry:false,f:'json'});
   for(let i=0;;i++){try{const d=await(await fetchT(u,40000)).json();if(d.error)throw new Error(d.error.message||'erro');return d.results||[]}catch(e){if(i>=2)throw e;await new Promise(r=>setTimeout(r,1000*(i+1)))}}
 }
-async function pdmAgora(t){ // classes do PDM, RAN e REN que tocam o (primeiro) polígono do terreno
-  const r=t.polys[0],lo=r.map(p=>p[1]),la=r.map(p=>p[0]);
+const PDM_CONC=t=>sem(t.concelho).trim()==='pombal'; // o PDM, a RAN e a REN que a app consulta são os da Câmara de Pombal
+async function pdmAgora(t){ // classes do PDM, RAN e REN que tocam o terreno (todas as parcelas dele)
+  const ps=t.polys,pts=ps.flat(),lo=pts.map(p=>p[1]),la=pts.map(p=>p[0]);
   const ext=[Math.min(...lo)-.01,Math.min(...la)-.01,Math.max(...lo)+.01,Math.max(...la)+.01].join(',');
-  const geom=JSON.stringify({rings:[[...r,r[0]].map(p=>[p[1],p[0]])],spatialReference:{wkid:4326}});
+  // com várias parcelas, todas no sentido dos ponteiros do relógio: ao contrário, o servidor entende-as como buracos
+  const hor=r=>r.reduce((s,p,i)=>{const n=r[(i+1)%r.length];return s+(n[1]-p[1])*(n[0]+p[0])},0)>0;
+  const rings=(ps.length>1?ps.map(r=>hor(r)?r:[...r].reverse()):ps).map(r=>[...r,r[0]].map(p=>[p[1],p[0]]));
+  const geom=JSON.stringify({rings,spatialReference:{wkid:4326}});
   const res={};for(const [s,svc,lay] of PDM_SV)res[s]=await idf(svc,lay,geom,'esriGeometryPolygon',ext);
-  return {r,ext,res,sig:PDM_SV.map(([s])=>assin(s,res[s])).join('#')};
+  return {ps,ext,res,sig:PDM_SV.map(([s])=>assin(s,res[s])).join('#')};
 }
-function amostraPts(r){ // grelha 7x7 dentro do polígono (como no estudo de 19-12-2026)
+function amostraPts(r){ // grelha 7x7 dentro de uma parcela (como no estudo de 19-12-2026)
   const lo=r.map(p=>p[1]),la=r.map(p=>p[0]),x0=Math.min(...lo),x1=Math.max(...lo),y0=Math.min(...la),y1=Math.max(...la),pts=[];
   for(let i=0;i<7;i++)for(let j=0;j<7;j++){const q=[y0+(j+.5)*(y1-y0)/7,x0+(i+.5)*(x1-x0)/7];if(dentro(q,r))pts.push(q)}
   if(pts.length<5){let b=null,bd=Infinity;const cy=(y0+y1)/2,cx=(x0+x1)/2;
@@ -537,13 +577,13 @@ function amostraPts(r){ // grelha 7x7 dentro do polígono (como no estudo de 19-
   return pts;
 }
 async function pdmFracoes(c,n=6){ // percentagens por amostragem de pontos
-  const o={};let pts=null;
+  const o={},tot=area(c.ps);let am=null; // am: pontos de cada parcela; cada parcela pesa conforme a sua área
   for(const [s,svc,lay] of PDM_SV){const cls=[...new Set(c.res[s].map(x=>chaveR(s,x)))].sort();
     if(!cls.length){o[s]={};continue}
     if(cls.length===1&&s==='solo'){o[s]={[cls[0]]:1};continue}
-    pts=pts||amostraPts(c.r);const cnt={};
-    await pool(pts.map(q=>async()=>{const rs=await idf(svc,lay,`${q[1]},${q[0]}`,'esriGeometryPoint',c.ext);const ks=[...new Set(rs.map(x=>chaveR(s,x)))];(ks.length?ks:['(nenhum)']).forEach(k=>cnt[k]=(cnt[k]||0)+1)}),n);
-    o[s]={};for(const k of Object.keys(cnt).sort())o[s][k]=Math.round(cnt[k]/pts.length*100)/100;
+    am=am||c.ps.map(amostraPts);const cnt=am.map(()=>({}));
+    await pool(am.flatMap((pts,i)=>pts.map(q=>async()=>{const rs=await idf(svc,lay,`${q[1]},${q[0]}`,'esriGeometryPoint',c.ext);const ks=[...new Set(rs.map(x=>chaveR(s,x)))];(ks.length?ks:['(nenhum)']).forEach(k=>cnt[i][k]=(cnt[i][k]||0)+1)})),n);
+    o[s]={};for(const k of [...new Set(cnt.flatMap(Object.keys))].sort())o[s][k]=Math.round((am.length>1?am.reduce((x,pts,i)=>x+(cnt[i][k]||0)/pts.length*ringArea(c.ps[i])/tot,0):cnt[0][k]/am[0].length)*100)/100;
     for(const k of cls)if(!(k in o[s]))o[s][k]=.01}
   return o;
 }
@@ -601,7 +641,7 @@ async function verificaT(t,hoje){const r={t,ok:true,pdm:null,bupi:[]};
   try{const n=await bupiAgora(t);if(n)for(const a of t.artigos){const k=mtzA(a);if(!(k in n))continue;const v=a.bupi||null,w=n[k];
       if(!w&&v)r.bupi.push({k,tipo:'sumiu',v});else if(w&&bupiMudou(v,w))r.bupi.push({k,tipo:v?'mudou':'novo',v,w})}}
   catch(e){r.ok=false}
-  if(t.polys.length&&t.pdm)try{const c=await pdmAgora(t);
+  if(t.polys.length&&t.pdm&&PDM_CONC(t))try{const c=await pdmAgora(t);
       if(c.sig===t.pdmSig)r.pdm={igual:true,sig:c.sig,txt:t.pdm.replace(/consultado a [\d-]+/,'consultado a '+hoje)};
       else{const txt=textoPDM(await pdmFracoes(c,4),hoje);r.pdm={igual:semData(txt)===semData(t.pdm),sig:c.sig,txt,antes:t.pdm}}}
     catch(e){r.ok=false}
@@ -977,7 +1017,8 @@ async function campoGuarda(){if(cpo)return;
   catch(e){toast('Não foi possível guardar os mapas neste aparelho.',6000)}
   finally{cpo=null;try{if(ecra)await ecra.release()}catch(e){}campoEst()}}
 // ---- exportação ----
-function dl(name,obj,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
+function baixa(b,nome){const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=nome;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)} // liberta a memória quando a transferência já acabou
+const dl=(name,obj,type)=>baixa(new Blob([JSON.stringify(obj,null,1)],{type}),name);
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 $('bGeo').onclick=()=>dl(`terrenos-${hoje()}.geojson`,{type:'FeatureCollection',features:db.terrenos.filter(t=>t.polys.length).map(t=>({type:'Feature',properties:{nome:t.nome,freguesia:t.freguesia,concelho:t.concelho,area_m2:Math.round(area(t.polys)),artigos:t.artigos.map(a=>`${a.tipo} ${a.numero}`).join('; ')},geometry:{type:'MultiPolygon',coordinates:t.polys.map(p=>[[...p,p[0]].map(([a,b])=>[b,a])])}}))},'application/geo+json');
 
@@ -1038,7 +1079,7 @@ function xlsx(){const Q=linhasQ(),T=totaisA(),X=s=>String(s??'').replace(/[\u000
    ['xl/_rels/workbook.xml.rels',`${X0}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${NS}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${NS}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
    ['xl/styles.xml',`${X0}<styleSheet xmlns="${NS}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
    ['xl/worksheets/sheet1.xml',`${X0}<worksheet xmlns="${NS}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData></worksheet>`]]);
-  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`terrenos-${hoje()}.xlsx`;document.body.append(a);a.click();a.remove();toast('Excel descarregado.')}
+  baixa(b,`terrenos-${hoje()}.xlsx`);toast('Excel descarregado.')}
 
 function $(i){return document.getElementById(i)}
 let tt;function toast(m,ms=3500){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',ms)}
@@ -1067,7 +1108,7 @@ async function cofrePor(k,pin){const s=crypto.getRandomValues(new Uint8Array(16)
   if(!lsP(KC,JSON.stringify({v:1,n:pin.length,s:b64u(s),i:IT_PIN,...await sela(await pbk('pin:'+pin,s,IT_PIN),bin(k))})))throw new Error('guardar');lsT(KE)}
 async function cofreAbre(pin){const c=cofreG();if(!c)return null;
   try{return b64u(await abre(await pbk('pin:'+pin,bin(c.s),Math.min(Math.max(+c.i||IT_PIN,1e4),5e6)),c))}catch(e){return null}}
-function pinFraco(p){if(!/^\d{4,8}$/.test(p))return 'O PIN tem de ter 4 a 8 algarismos.';
+function pinFraco(p){if(!/^\d{6,8}$/.test(p))return 'O PIN tem de ter 6 a 8 algarismos.'; // só ao criar ou mudar: os PIN de 4 ou 5 que já existem continuam a abrir
   const d=[...p].map(Number),s=d.slice(1).map((x,i)=>x-d[i]);
   return s.every(x=>x===0)||s.every(x=>x===1)||s.every(x=>x===-1)?'Esse PIN é fácil de adivinhar (algarismos todos iguais ou seguidos). Escolha outro.':''}
 function pinErrado(){const n=(+lsG(KE)||0)+1;lsP(KE,String(n));
@@ -1125,12 +1166,13 @@ function cofreFecha(){const c=$('cofre');c.hidden=true;c.innerHTML='';c.dataset.
 const cR=(m,erro)=>{const r=$('cR');if(r){r.textContent=m;r.classList.toggle('err',!!erro)}};
 const titC=t=>`<div class="ctop">${CAD}<h2 id="cT">${t}</h2></div>`;
 let aberta=false,escondidaEm=0; // aberta: os terrenos já foram abertos nesta visita
-function entrar(){let L=LINK;LINK=null;const s=ssG(KL);if(!L&&s)L={t:'p',s};
+function entrar(){if(linkMau)return ecraVMau();let L=LINK;LINK=null;const s=ssG(KL);if(!L&&s)L={t:'p',s};
   if(L&&L.t==='p')return ecraLink(L.s);
   if(L&&L.t==='k')return ecraChave(L.s,false);
   if(cofreG())return ecraPin(false);
   const kk=lsG(KK);if(kk)return ecraChave(kk,true); // aparelho da versão anterior (sem PIN): passa a PIN
   ecraSem('')}
+function ecraVMau(){cofreUI('vmau',`${titC('Link incompleto')}<p>Este link de um terreno chegou cortado ou com erros. Abra-o de novo a partir da mensagem que recebeu (o link inteiro) ou peça que lho enviem outra vez.</p>`)}
 function ecraSem(m){ssT(KL);const c=cofreG();
   cofreUI('sem',`${titC('Dossier de Terrenos')}${m?`<p class="err">${esc(m)}</p>`:''}
   <p>Este dossier é privado. Para ver os terrenos neste aparelho, abra o link-chave que recebeu e escreva a palavra-passe, que vem à parte (não está no link).</p>
@@ -1160,7 +1202,7 @@ async function confirmaChave(k,antiga){cR('A abrir o dossier…');const x=await 
   ecraCriaPin(k,x,antiga)}
 function ecraCriaPin(k,x,antiga){
   cofreUI('cria',`${titC('Crie um PIN')}
-  <p>${antiga?'Agora a app pede um PIN ao abrir, para ninguém ver os terrenos se pegar no seu telemóvel. ':''}Vai escrevê-lo sempre que abrir a app neste aparelho. Use 4 a 8 algarismos.</p>
+  <p>${antiga?'Agora a app pede um PIN ao abrir, para ninguém ver os terrenos se pegar no seu telemóvel. ':''}Vai escrevê-lo sempre que abrir a app neste aparelho. Use 6 a 8 algarismos.</p>
   ${PININ('cP1','PIN novo')}${PININ('cP2','Repita o PIN')}
   <div class="row"><button class="pri" type="button" id="cOk">Guardar o PIN</button></div><p class="hint" id="cR" role="status"></p>`);
   const vai=async()=>{const a=$('cP1').value,b=$('cP2').value,f=pinFraco(a);
@@ -1216,6 +1258,7 @@ $('bBloq').onclick=()=>{if(!$('quadro').hidden)history.back();bloqueia()};
 function abreSeg(){const q=$('quadro'),bio=!!bioG();
   q.innerHTML=`<div class="qtop"><h2>Segurança</h2><button id="qFecha" type="button">Fechar</button></div>
   <p>A app pede o PIN${bio?' ou a impressão digital':''} ao abrir e bloqueia-se sozinha quando fica 5 minutos fora do ecrã. Neste aparelho, a chave do dossier só fica guardada cifrada com o PIN.</p>
+  ${(cofreG()||{}).n<6?'<p><b>O seu PIN tem menos de 6 algarismos.</b> Continua a funcionar, mas um PIN de 6 é bem mais difícil de descobrir: toque em Mudar o PIN.</p>':''}
   <div class="sgl"><button type="button" id="sBloq">${CAD} Bloquear agora</button><button type="button" id="sPin">Mudar o PIN</button>
   <button type="button" id="sBio" hidden>${bio?'Deixar de usar a impressão digital':'Usar a impressão digital'}</button>
   <button type="button" id="sDar">Dar acesso a outra pessoa</button><button type="button" id="sEsq">Esquecer o dossier neste aparelho</button></div>
@@ -1225,7 +1268,7 @@ function abreSeg(){const q=$('quadro'),bio=!!bioG();
   const pinOk=async p=>{const k=p&&await cofreAbre(p);if(k&&k===chaveMem){lsT(KE);return true}
     const m=pinErrado();if(!m){history.back();chaveMem=null;ghMem='';ecraSem(MSG_10)}else sR(m,1);return false};
   $('sBloq').onclick=()=>{history.back();bloqueia()};
-  $('sPin').onclick=()=>{F(`<h3>Mudar o PIN</h3>${PININ('sP0','PIN atual')}${PININ('sP1','PIN novo')}${PININ('sP2','Repita o PIN novo')}
+  $('sPin').onclick=()=>{F(`<h3>Mudar o PIN</h3>${PININ('sP0','PIN atual')}${PININ('sP1','PIN novo (6 a 8 algarismos)')}${PININ('sP2','Repita o PIN novo')}
     <div class="row"><button class="pri" type="button" id="sOk">Guardar o PIN novo</button></div><p class="hint" id="sR" role="status"></p>`);
     $('sOk').onclick=async()=>{const a=$('sP1').value,b=$('sP2').value,f=pinFraco(a);
       if(f)return sR(f,1);if(a!==b)return sR('Os dois PIN novos não são iguais.',1);
